@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/game.test.js test/interactions.test.js",
+    "test": "node --test test/game.test.js test/interactions.test.js test/interpolation.test.js",
     "test:server": "node --test test/server.test.js",
     "test:integration": "node test/modes.integration.js"
   },
