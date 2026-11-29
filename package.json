@@ -1,0 +1,17 @@
+{
+  "name": "the-stitcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Two-player cooperative stealth horror browser game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/game.test.js test/interactions.test.js",
+    "test:server": "node --test test/server.test.js",
+    "test:integration": "node test/modes.integration.js"
+  },
+  "dependencies": {
+    "three": "^0.180.0",
+    "ws": "^8.18.0"
+  }
+}
