@@ -1,7 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { GROUND, STAIRS, BASEMENT, beginTransition, advanceTransition, publicLocation } = require('../src/stairs');
-const { createGame, applyInput, tick, publicState } = require('../src/game');
+const { createGame, applyInput, tick, publicState, positionFree, collisionRects, movePlayer } = require('../src/game');
+
+test('ground-floor floor layers are split around the stairwell opening', () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  const groundWorld = client.slice(client.indexOf('function buildWorldA()'), client.indexOf('function buildWorldB()'));
+  const basementWorld = client.slice(client.indexOf('function buildWorldB()'), client.indexOf('buildWorldA();buildWorldB();'));
+  assert.match(groundWorld, /floor\(zoneA,11\.5,15,23,30,mats\.grass\)/);
+  assert.match(groundWorld, /floor\(zoneA,26\.5,2\.5,7,5,mats\.grass\)/);
+  assert.match(groundWorld, /floor\(zoneA,26\.5,19\.5,7,21,mats\.grass\)/);
+  assert.match(groundWorld, /floor\(zoneA,26\.5,16\.5,7,15,mats\.ground,-\.1\)/);
+  assert.match(basementWorld, /floor\(zoneB,108,8,16,16,mats\.stone\)/);
+});
 
 test('stair progress descends, stops without input, reverses, then finishes downstairs', () => {
   const entity = { x: 29, z: 7, location: GROUND, stairsProgress: null, stairsFrom: null };
@@ -62,6 +75,25 @@ test('reaching a landing cannot immediately retrigger the transition', () => {
   applyInput(game, 'one', 'engineer', { up: true, yaw: 0 });
   tick(game, .05);
   assert.notEqual(player.location, STAIRS);
+});
+
+test('stairwell walls block player and monster-sized movement', () => {
+  const game = createGame('STAIRS4', 'coop');
+  const sideWalls = collisionRects(game).filter(rect => [23.6, 108.6].includes(rect[0]));
+  assert.equal(sideWalls.length, 4);
+  assert.equal(positionFree(26, 5.85, game), false);
+  assert.equal(positionFree(26, 8.15, game), false);
+  assert.equal(positionFree(111, 5.85, game), false);
+  assert.equal(positionFree(111, 8.15, game), false);
+  const player = { x: 26, z: 5.3, colliderRadius: .32 };
+  movePlayer(player, 26, 6.2, game);
+  assert.ok(player.z < 5.75, `player should stop at the stairwell wall, got z=${player.z}`);
+  const monster = { x: 26, z: 5.1, colliderRadius: .6 };
+  movePlayer(monster, 26, 6.4, game);
+  assert.ok(monster.z < 5.75, `monster should stop at the stairwell wall, got z=${monster.z}`);
+  const basementPlayer = { x: 111, z: 5.3, colliderRadius: .32 };
+  movePlayer(basementPlayer, 111, 6.2, game);
+  assert.ok(basementPlayer.z < 5.75, `basement player should stop at the stairwell wall, got z=${basementPlayer.z}`);
 });
 
 test('player can enter the stairs from the basement and climb upward', () => {

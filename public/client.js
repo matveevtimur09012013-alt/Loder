@@ -1,5 +1,5 @@
 import * as THREE from '/vendor/three.module.js';
-import { createStairwell, visualPosition } from './stairs.js';
+import { createStairwell, visualPosition } from './stairs.js?v=wp04-ground-floor-opening-3';
 
 const canvas=document.querySelector('#world');
 const renderOptions=new URLSearchParams(location.search),shadowMapSize=Math.max(256,Math.min(4096,Number(renderOptions.get('shadow'))||1024)),renderer=new THREE.WebGLRenderer({canvas,antialias:renderOptions.get('aa')==='1',powerPreference:'high-performance'});
@@ -21,7 +21,11 @@ function box(group,x,y,z,sx,sy,sz,material,cast=true,receive=true,track=true){co
 function cylinder(group,x,y,z,r1,r2,h,material,segments=12){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh}
 function floor(group,x,z,sx,sz,material,y=-.13){return box(group,x,y,z,sx,.25,sz,material,false,true)}
 function buildWorldA(){
-  floor(zoneA,20,15,40,30,mats.grass);floor(zoneA,20,15,24,18,mats.ground,-.1);
+  // Shaft through both overlapping ground-floor surfaces, aligned with the stair flight.
+  floor(zoneA,11.5,15,23,30,mats.grass);floor(zoneA,35,15,10,30,mats.grass);
+  floor(zoneA,26.5,2.5,7,5,mats.grass);floor(zoneA,26.5,19.5,7,21,mats.grass);
+  floor(zoneA,15.5,15,15,18,mats.ground,-.1);floor(zoneA,31,15,2,18,mats.ground,-.1);
+  floor(zoneA,26.5,16.5,7,15,mats.ground,-.1);
   // Solid perimeter fence and corner posts.
   box(zoneA,20,1.5,0,40,.9,.35,mats.wood);box(zoneA,20,1.5,30,40,.9,.35,mats.wood);box(zoneA,0,1.5,15,.35,.9,30,mats.wood);box(zoneA,40,1.5,15,.35,.9,30,mats.wood);
   for(let x=0;x<=40;x+=4){box(zoneA,x,1.5,0,.18,3,.18,mats.wood);box(zoneA,x,1.5,30,.18,3,.18,mats.wood)}for(let z=0;z<=30;z+=4){box(zoneA,0,1.5,z,.18,3,.18,mats.wood);box(zoneA,40,1.5,z,.18,3,.18,mats.wood)}
@@ -54,7 +58,8 @@ function buildWorldA(){
   box(zoneA,12.15,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,13.85,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,13,2.2,6,1.9,.2,.25,mats.wood);
 }
 function buildWorldB(){
-  floor(zoneB,108,8,16,16,mats.stone);box(zoneB,108,3.01,8,16,.08,16,mats.wall,false,true);
+  // The basement landing remains a continuous walking floor; the shaft is only upstairs.
+  floor(zoneB,108,8,16,16,mats.stone);
   // basement perimeter walls
   box(zoneB,108,1.5,0,16,3,.35,mats.wall);box(zoneB,108,1.5,16,16,3,.35,mats.wall);box(zoneB,100,1.5,8,.35,3,16,mats.wall);box(zoneB,116,1.5,8,.35,3,16,mats.wall);
   for(const [x,z] of [[104,4],[112,4],[104,12],[112,12]])box(zoneB,x,1.5,z,1,3,1,mats.stone);

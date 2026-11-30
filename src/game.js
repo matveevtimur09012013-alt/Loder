@@ -17,8 +17,8 @@ const {nextWaypoint,createNavigation}=require('./navigation');
 const {GROUND,STAIRS,BASEMENT,GROUND_ENTRY,BASEMENT_ENTRY,locationFor,beginTransition,advanceTransition,publicLocation}=require('./stairs');
 const TABLE_RECTS=[];
 for(const [tx,tz] of [[11,9],[15,12],[21,8],[29,12],[11,19],[15,21],[21,18],[29,20]])TABLE_RECTS.push([tx-.72,tx+.72,tz-.45,tz+.45]);
-// Keep these footprints in sync with the static BoxGeometry props in client.js.
-const STAIR_RECTS=Array.from({length:8},(_,i)=>{const x=28.5-i*.12,z=7+i*.23;return[x-.9,x+.9,z-.24,z+.24]});
+// Match the stairwell side walls and guardrails in public/stairs.js.
+const STAIR_WALL_RECTS=[[23.6,29.4,5.74,6.01],[23.6,29.4,7.99,8.26],[108.6,114.4,5.74,6.01],[108.6,114.4,7.99,8.26]];
 const DOORFRAME_RECTS=[[12.15-.11,12.15+.11,6-.125,6+.125],[13.85-.11,13.85+.11,6-.125,6+.125]];
 const SOLID_RECTS=[
  // Building facade walls and room partitions, matching the 3D wall segments.
@@ -32,7 +32,7 @@ const SOLID_RECTS=[
  [99.75,100.25,0,16],[115.75,116.25,0,16],[100,116,0,.25],[100,116,15.75,16],
  // Storage cabinets, fixed work tables/racks, stair treads and door-frame posts.
  [9.15,10.85,21.45,22.55],[29.15,30.85,21.45,22.55],
- ...TABLE_RECTS,...DOORFRAME_RECTS,
+ ...TABLE_RECTS,...STAIR_WALL_RECTS,...DOORFRAME_RECTS,
  // Basement support columns, wire cocoons and low ritual pedestals.
  [103.5,104.5,3.5,4.5],[111.5,112.5,3.5,4.5],[103.5,104.5,11.5,12.5],[111.5,112.5,11.5,12.5],
  [101.35,102.65,13.35,14.65],[113.35,114.65,13.35,14.65],
@@ -78,4 +78,4 @@ function tick(g,dt){if(g.status==='VICTORY'||g.status==='DEFEAT')return;if(g.mod
  for(const p of g.players)if(p.state==='COCOONED'){if(!p.rescuing)p.cocoonTimer-=dt;if(p.cocoonTimer<=0)g.status='DEFEAT'}for(const w of g.windows){const repairer=g.players.find(p=>p.state==='FREE'&&p.role==='engineer'&&p.input?.tool&&distance(p,w)<=2),monsterAtWindow=m.state==='PATROL'&&w.hp>0&&distance(m,w)<1.2;if(monsterAtWindow&&m.state==='PATROL'&&!repairer&&!m.windowConflictWindow){w.breakProgress+=dt;if(w.breakProgress>=2.5){w.hp--;w.breakProgress=0;noise(g,m.x,m.z,14,'break')}}else if(m.state!=='PATROL')w.breakProgress=0;else if(!repairer&&w.repairProgress>0)w.repairProgress=0}g.pings=g.pings.filter(p=>{p.ttl-=dt;return p.ttl>0})}
 function facing(m,p){const angle=Math.atan2(-(p.x-m.x),-(p.z-m.z)),heading=Number.isFinite(m.yaw)?m.yaw:0,delta=Math.atan2(Math.sin(angle-heading),Math.cos(angle-heading));return Math.abs(delta)<=Math.PI/4}
 function publicState(g,count){ensurePlayers(g);return{room:g.room,mode:g.mode,playersOnline:count,status:g.status,elapsed:g.elapsed,players:g.players.map(p=>({id:p.id,role:p.role,x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,...publicLocation(p),state:p.state,bot:p.bot,inventory:p.inventory.map(i=>i.type),cocoonTimer:p.cocoonTimer,rescue:p.rescue,rescueProgress:p.rescue,rescueTarget:p.rescueTarget,recorderCooldown:p.recorderCooldown,invulnerable:p.invulnerable,speedBoost:p.speedBoost})),monster:{x:g.monster.x,z:g.monster.z,yaw:g.monster.yaw,...publicLocation(g.monster),state:g.monster.state},items:g.items.filter(i=>i.state==='ground').map(i=>({type:i.type,x:i.x,y:i.y,z:i.z})),windows:g.windows.map(({id,x,z,hp,repairProgress,breakProgress})=>({id,x,z,hp,repairProgress,breakProgress})),ritual:{state:g.ritual.state,progress:g.ritual.progress,crisis:g.ritual.crisis,slots:g.ritual.slots},pings:g.pings}}
-module.exports={createGame,tick,applyInput,publicState,attachHuman,positionFree,recoverPosition,cocoonInteractionPoint,rescueTarget,cocoonForPosition,movePlayer,moveToward,interactionPoint,nextWaypoint,PLAYER_RADIUS};
+module.exports={createGame,tick,applyInput,publicState,attachHuman,positionFree,recoverPosition,cocoonInteractionPoint,rescueTarget,cocoonForPosition,movePlayer,moveToward,interactionPoint,nextWaypoint,collisionRects,PLAYER_RADIUS};
