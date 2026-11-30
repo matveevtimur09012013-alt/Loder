@@ -1,7 +1,7 @@
 // Original lightweight articulated model with a walking cycle and carry pose.
 export function createActor(THREE,mats,monster=false,role='engineer'){
  const root=new THREE.Group(),rig=new THREE.Group();root.add(rig);
- const skin=new THREE.MeshStandardMaterial({color:monster?0x827165:0xb3a08b,roughness:.9});
+ const skin=new THREE.MeshStandardMaterial({color:monster?0x928e80:0xb3a08b,roughness:.9});
  const dark=new THREE.MeshStandardMaterial({color:monster?0x302724:0x303739,roughness:.86});
  const cloth=monster?mats.monster:new THREE.MeshStandardMaterial({color:role==='engineer'?0x8e7353:0x638587,roughness:.9,map:mats.cloth.map});
  const trim=new THREE.MeshStandardMaterial({color:monster?0x9a8467:0x7b8887,roughness:.65,metalness:.18});
@@ -12,17 +12,40 @@ export function createActor(THREE,mats,monster=false,role='engineer'){
  const taper=(p,m,x,y,z,a,b,h)=>part(p,new THREE.CylinderGeometry(a,b,h,8),m,x,y,z);
  const hip=monster?1.01:.80,shoulder=monster?1.73:1.33,arms=[],legs=[];
  const torso=new THREE.Group();torso.position.y=hip;rig.add(torso);
- const outline=monster?[[.19,0],[.26,.12],[.26,.35],[.35,.58],[.29,.71],[.15,.76]]:[[.17,0],[.22,.10],[.21,.3],[.25,.47],[.19,.54],[.12,.58]];
+ const outline=monster?[[.17,0],[.20,.12],[.18,.35],[.33,.58],[.26,.71],[.13,.76]]:[[.17,0],[.22,.10],[.21,.3],[.25,.47],[.19,.54],[.12,.58]];
  part(torso,new THREE.LatheGeometry(outline.map(([r,h])=>new THREE.Vector2(r,h)),12),cloth,0,0,0,1,1,.7);
  if(monster){box(torso,dark,0,.23,-.176,.30,.45,.055);for(let i=0;i<7;i++)box(torso,trim,Math.sin(i*2)*.04,.12+i*.075,-.208,.11,.014,.014)}
  else{box(torso,dark,0,.2,.17,.29,.35,.11);box(torso,trim,0,.12,-.17,.36,.055,.025)}
  const head=new THREE.Group();head.position.set(0,monster?1.92:1.51,monster?-.10:0);rig.add(head);
  taper(head,skin,0,-.12,0,.075,.08,.20);
- sph(head,skin,0,.06,0,monster?.22:.15,monster?.28:.20,monster?.19:.14);
+ sph(head,skin,0,.06,0,monster?.205:.15,monster?.29:.20,monster?.19:.14);
  if(monster){
-  sph(head,dark,0,-.02,-.145,.17,.13,.052);head.rotation.z=.13;
-  for(const side of [-1,1]){sph(head,dark,side*.085,.12,-.155,.067,.058,.042);sph(head,mats.red,side*.085,.12,-.184,.027,.016,.016)}
-  for(let i=0;i<5;i++)box(head,trim,(i-2)*.04,-.018,-.193,.015,.074,.012);
+  // No eyeballs or emissive surfaces: the eye area is sealed skin with dark sutures.
+  const scar=new THREE.MeshStandardMaterial({color:0x43332e,roughness:.98});
+  const lid=new THREE.MeshStandardMaterial({color:0x746a60,roughness:.96});
+  const thread=new THREE.MeshStandardMaterial({color:0x242521,roughness:.91});
+  const flesh=new THREE.MeshStandardMaterial({color:0x777167,roughness:.94});
+  const stitch=(p0,p1,mat,r=.0035)=>{
+   const start=new THREE.Vector3(...p0),end=new THREE.Vector3(...p1),delta=end.clone().sub(start);
+   const mesh=part(head,new THREE.CylinderGeometry(r,r,delta.length(),5),mat,0,0,0);
+   mesh.position.copy(start).addScaledVector(delta,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+  };
+  for(const side of [-1,1]){
+   const x=side*.086;
+   sph(head,lid,x,.121,-.163,.077,.031,.033);
+   sph(head,scar,x,.120,-.194,.061,.009,.008);
+   for(let i=0;i<6;i++){
+    const sx=x+(i-2.5)*.019,sz=-.203+Math.abs(i-2.5)*.002;
+    stitch([sx-.008,.099,sz],[sx+.007,.141,sz],thread,.004);
+   }
+   sph(head,flesh,side*.123,-.034,-.131,.055,.105,.041);
+   sph(head,flesh,side*.197,.043,0,.032,.067,.045);
+  }
+  sph(head,flesh,0,.043,-.188,.041,.069,.044);
+  sph(head,scar,0,-.082,-.161,.071,.035,.025);
+  sph(head,dark,0,-.085,-.184,.046,.018,.011);
+  for(let i=0;i<4;i++){const x=(i-1.5)*.026;stitch([x,-.108,-.184],[x+.006,-.063,-.194],thread,.003)}
+  head.rotation.z=.13;
  }else{sph(head,dark,0,.17,.006,.17,.09,.155);box(head,dark,0,.14,-.13,.29,.035,.12);for(const side of [-1,1])sph(head,dark,side*.054,.07,-.132,.018,.012,.01)}
  for(const side of [-1,1]){
   const arm=new THREE.Group();arm.position.set(side*(monster?.35:.25),shoulder,0);rig.add(arm);
@@ -54,5 +77,10 @@ export function animateActor(actor,pose,dt){
  a.rig.position.y+=(Math.abs(Math.sin(a.phase))*amount*.04-a.rig.position.y)*mix;
  for(const {leg,knee,side} of a.legs){const swing=Math.sin(a.phase)*side*amount;leg.rotation.x+=(swing-leg.rotation.x)*mix;knee.rotation.x+=(Math.max(0,-swing)*.75-knee.rotation.x)*mix}
  for(const {arm,elbow,side} of a.arms){const target=carry?(a.age<.32?-1.35:-.78):-Math.sin(a.phase)*side*amount;arm.rotation.x+=(target-arm.rotation.x)*mix;arm.rotation.z+=(side*(a.monster?.12:.06)-arm.rotation.z)*mix;elbow.rotation.x+=((carry?-1.1:-.1)-elbow.rotation.x)*mix}
- if(a.monster)a.head.rotation.x+=((carry?-.12:.13)-a.head.rotation.x)*mix;
+ if(a.monster){
+  const listening=pose.state==='INVESTIGATE',hunting=pose.state==='HUNT';
+  a.head.rotation.x+=((carry?-.12:listening?-.17:.13)-a.head.rotation.x)*mix;
+  a.head.rotation.z+=((listening?.30+Math.sin(a.age*5)*.07:hunting?.09:.13)-a.head.rotation.z)*mix;
+  a.head.rotation.y+=((listening?Math.sin(a.age*4)*.20:0)-a.head.rotation.y)*mix;
+ }
 }

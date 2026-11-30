@@ -95,3 +95,16 @@ test('solo companion completes a real carry and rescue with an active monster',(
  for(let i=0;i<1000&&a.state!=='FREE'&&g.status!=='DEFEAT';i++){tick(g,.05);if(a.state==='COCOONED')entered=true}
  assert.ok(entered);assert.equal(a.state,'FREE');assert.equal(b.state,'FREE');assert.ok(a.invulnerable>0);
 });
+
+test('nearby running noise triggers a monster reaction but continuous noise is rate limited',()=>{
+ const g=createGame('SOUND1','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});
+ const [p,b]=g.players,m=g.monster;p.x=12;p.z=12;b.x=30;b.z=20;m.x=12;m.z=9.5;m.yaw=Math.PI;p.invulnerable=100;b.invulnerable=100;
+ applyInput(g,'a','engineer',{run:true,up:true,yaw:Math.PI/2});tick(g,.05);
+ assert.equal(publicState(g,2).monster.reactionId,1);
+ for(let i=0;i<20;i++)tick(g,.05);assert.equal(m.reactionId,1);
+});
+test('holding sprint while stationary does not create footstep reactions',()=>{
+ const g=createGame('SOUND2','coop');applyInput(g,'a','engineer',{run:true});applyInput(g,'b','scout',{});
+ const [p,b]=g.players,m=g.monster;p.x=12;p.z=12;b.x=30;b.z=20;m.x=12;m.z=8;m.yaw=0;
+ tick(g,.05);assert.equal(m.reactionId,0);
+});
