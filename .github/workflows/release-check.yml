@@ -1,7 +1,8 @@
 name: Release candidate checks
 on:
   push:
-    branches: [release/recovery, Test]
+    branches: [release/recovery, Test, master]
+  workflow_dispatch:
   pull_request:
     branches: [master]
 permissions:
@@ -9,7 +10,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +47,56 @@ jobs:
           name: browser-smoke
           path: benchmark.png
           if-no-files-found: warn
+      - name: Publish the tested Docker image
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        id: publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/maxcraftsman/loder
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          id="$(docker compose images -q game-server)"
+          test -n "$id"
+          docker tag "$id" "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
+          digest="$(docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{json .RepoDigests}}' | jq -r --arg prefix "$IMAGE@" '.[] | select(startswith($prefix))' | head -n 1)"
+          [[ "$digest" =~ ^ghcr\.io/maxcraftsman/loder@sha256:[a-f0-9]{64}$ ]]
+          echo "image=$digest" >> "$GITHUB_OUTPUT"
       - name: Clean up
         if: always()
         run: docker compose down
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency:
+      group: loder-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Deploy immutable image over SSH
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          IMAGE: ${{ needs.verify.outputs.image }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then echo "Superseded release; skipping."; exit 0; fi
+          : "${VPS_HOST:?Missing VPS_HOST}" "${VPS_USER:?Missing VPS_USER}" "${VPS_SSH_KEY:?Missing VPS_SSH_KEY}" "${VPS_KNOWN_HOSTS:?Missing VPS_KNOWN_HOSTS}"
+          [[ "$VPS_HOST" =~ ^[A-Za-z0-9.-]+$ && "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$VPS_PORT" =~ ^[0-9]+$ ]]
+          [[ "$IMAGE" =~ ^ghcr\.io/maxcraftsman/loder@sha256:[a-f0-9]{64}$ ]]
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/loder_key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/loder_known_hosts"
+          trap 'rm -f "$HOME/.ssh/loder_key" "$HOME/.ssh/loder_known_hosts"' EXIT
+          printf '%s\n' "$IMAGE" | ssh -T -p "$VPS_PORT" -i "$HOME/.ssh/loder_key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/loder_known_hosts" -o ConnectTimeout=20 -- "$VPS_USER@$VPS_HOST"
