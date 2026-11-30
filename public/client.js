@@ -46,7 +46,7 @@ function buildWorldA(){
   // east facade: east window at z 9.75..11.25
   wallX(32,6,9.75);wallX(32,11.25,24);
   // north facade: main entry and north window openings
-  wallZ(6,8,12.25);wallZ(6,13.75,18);wallZ(6,18,32);
+  wallZ(6,8,12.25);wallZ(6,13.75,15.25);wallZ(6,16.75,18);wallZ(6,18,32);
   // south facade: south window opening
   wallZ(24,8,24.25);wallZ(24,25.75,32);
   // inner room walls: openings are left at doors
@@ -68,7 +68,7 @@ function buildWorldA(){
   // 3D bushes.
   for(const [x,z] of [[4,4],[36,4],[4,26],[36,26]]){const bush=new THREE.Group();bush.position.set(x,0,z);zoneA.add(bush);const instances=bushMaterials.map((material,index)=>{const mesh=new THREE.InstancedMesh(bushGeometry,material,index===0?3:2);mesh.castShadow=true;mesh.receiveShadow=true;bush.add(mesh);return mesh}),instanceCounts=[0,0,0],dummy=new THREE.Object3D();for(let i=0;i<7;i++){const group=i%3,leafSize=.55+Math.random()*.3;dummy.position.set((Math.random()-.5)*1.2,.45+Math.random()*.55,(Math.random()-.5)*1.2);dummy.scale.setScalar(leafSize);dummy.updateMatrix();instances[group].setMatrixAt(instanceCounts[group]++,dummy.matrix)}for(const mesh of instances){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere()}}
   // exterior door frame at main entry
-  box(zoneA,12.15,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,13.85,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,13,2.2,6,1.9,.2,.25,mats.wood);
+  box(zoneA,15.15,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,16.85,1.1,6,.22,2.2,.25,mats.wood);box(zoneA,16,2.76,6,1.5,.88,.5,mats.wall);
 }
 function buildWorldB(){
   // The basement landing remains a continuous walking floor; the shaft is only upstairs.

@@ -40,11 +40,13 @@ test('closed window blocks navigation and opening it invalidates route cache', (
   const game = joined(), player = game.players[0];
   player.x = 13; player.z = 7;
   const target = { x: 13, z: 5 };
-  assert.equal(nextWaypoint(game, player, target), null, 'closed north window blocks this route');
+  const detour=nextWaypoint(game, player, target);
+  assert.ok(detour, 'the separate main entrance provides a detour around the closed window');
+  assert.ok(player._navigationCache.path.some(point=>point.x>=15.5&&point.x<=16.5&&Math.abs(point.z-6)<.5),'closed window must route through the entrance');
   game.windows.find(window => window.id === 'north').hp = 0;
   const open = nextWaypoint(game, player, target);
   assert.ok(open, 'opening the window makes the route traversable');
-  assert.equal(open.x, 12.75);
+  assert.ok(Math.abs(open.x-13)<=.5, 'opened window provides the direct route');
 });
 
 test('unreachable goal returns null', () => {

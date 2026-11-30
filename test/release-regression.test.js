@@ -43,3 +43,19 @@ test('companion can carry all four items through both stair directions and finis
  for(let i=0;i<4400&&g.status!=='VICTORY';i++)tick(g,.05);
  assert.equal(g.ritual.slots.length,4);assert.equal(g.status,'VICTORY');
 });
+
+test('monster carries a player from the yard through the entrance and stairs, then rescue completes',()=>{
+ const g=createGame('CYCLE1','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});
+ const [carried,rescuer]=g.players,m=g.monster;m.x=4;m.z=3;m.state='CARRY_TO_COCOON';carried.state='CARRIED';m.carryId=carried.id;rescuer.invulnerable=1000;
+ for(let i=0;i<1400&&carried.state==='CARRIED';i++)tick(g,.05);
+ assert.equal(carried.state,'COCOONED');
+ const {cocoonInteractionPoint}=require('../src/game');const p=cocoonInteractionPoint(carried);rescuer.x=p.x;rescuer.z=p.z;rescuer.location='BASEMENT';applyInput(g,'b','scout',{interact:true});
+ for(let i=0;i<65&&carried.state!=='FREE';i++)tick(g,.05);
+ assert.equal(carried.state,'FREE');assert.ok(carried.invulnerable>0);
+});
+test('item dropped facing a wall remains reachable',()=>{
+ const g=createGame('DROP01','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});g.monster.state='DESPAWNED';
+ const p=g.players[0],item=g.items[0];p.x=17.35;p.z=12;item.state='carried';p.inventory=[item];applyInput(g,'a','engineer',{drop:true,yaw:-Math.PI/2});tick(g,.05);
+ assert.equal(item.state,'ground');assert.ok(item.x<17.75);
+ const {positionFree}=require('../src/game');assert.ok(positionFree(item.x,item.z,g,.08));
+});
