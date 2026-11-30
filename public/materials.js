@@ -1,58 +1,127 @@
-// Original procedural texture maps: deterministic, local, and reusable.
-const specs={
- grass:[[70,78,56],'earth',12],ground:[[105,99,87],'concrete',23],
- wall:[[131,120,103],'plaster',35],inner:[[110,111,98],'plaster',46],
- wood:[[115,82,56],'wood',57],board:[[137,101,64],'wood',67],
- metal:[[103,106,101],'metal',78],stone:[[107,109,98],'stone',89],
- cloth:[[90,94,85],'cloth',90],monster:[[77,64,56],'cloth',103]
+// Original, seamless material maps. Generated once at startup; no external assets.
+const SPECS={
+ grass:{kind:'earth',seed:12,base:[58,65,49]},
+ ground:{kind:'tile',seed:23,base:[116,120,113]},
+ wall:{kind:'plaster',seed:35,base:[119,123,113],paint:[77,91,82]},
+ inner:{kind:'plaster',seed:46,base:[144,145,132],paint:[86,105,99]},
+ ceiling:{kind:'ceiling',seed:47,base:[102,107,101]},
+ wood:{kind:'wood',seed:57,base:[94,77,60]},
+ board:{kind:'wood',seed:67,base:[105,89,69]},
+ metal:{kind:'metal',seed:78,base:[103,111,109]},
+ plate:{kind:'plate',seed:79,base:[86,91,87]},
+ stone:{kind:'concrete',seed:89,base:[99,105,103]},
+ cloth:{kind:'cloth',seed:90,base:[79,84,78]},
+ monster:{kind:'cloth',seed:103,base:[77,66,61]}
 };
-function tile(spec,size){
- const [base,kind,seed]=spec,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
- const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size),tau=2*Math.PI;
- let state=seed;const rand=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296};
- const clamp=n=>Math.max(0,Math.min(255,n));
+const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,n)=>{const t=clamp((n-a)/(b-a));return t*t*(3-2*t)};
+const fract=n=>n-Math.floor(n);
+const wrap=(n,p)=>((n%p)+p)%p;
+function hash(x,y,seed){
+ let h=Math.imul(x+seed*17,374761393)^Math.imul(y+seed*31,668265263);
+ h=Math.imul(h^(h>>>13),1274126177);
+ return ((h^(h>>>16))>>>0)/4294967295;
+}
+// Periodic lattice noise has no sinusoidal ripples or seams.
+function noise(u,v,nx,ny,seed){
+ const x=u*nx,y=v*ny,ix=Math.floor(x),iy=Math.floor(y),tx=fract(x),ty=fract(y);
+ const sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty);
+ return mix(mix(hash(wrap(ix,nx),wrap(iy,ny),seed),hash(wrap(ix+1,nx),wrap(iy,ny),seed),sx),
+ mix(hash(wrap(ix,nx),wrap(iy+1,ny),seed),hash(wrap(ix+1,nx),wrap(iy+1,ny),seed),sx),sy);
+}
+function fbm(u,v,seed){return noise(u,v,4,4,seed)*.46+noise(u,v,9,9,seed+1)*.29+noise(u,v,21,21,seed+2)*.16+noise(u,v,53,53,seed+3)*.09}
+export function generateMaterialMaps(name,size,detail=true){
+ const spec=SPECS[name];if(!spec||!Number.isInteger(size)||size<2||size>1024)throw Error('Invalid material or texture size');
+ const {kind,seed,base}=spec,color=new Uint8ClampedArray(size*size*4),surface=detail?new Uint8ClampedArray(color.length):null,height=detail?new Uint8ClampedArray(color.length):null;
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  const u=x/size,v=y/size,cloud=Math.sin(tau*(u*3+v*2))*.5+Math.sin(tau*(u*5-v*3))*.3+Math.cos(tau*(u*2+v*7))*.2;
-  let d=(rand()-.5)*23+cloud*18,rust=0;
-  if(kind==='wood'){
-   d+=Math.sin(tau*(u*45+Math.sin(tau*v*2)*.8+Math.sin(tau*v*5)*.22))*10;
-   if(Math.min((u*4)%1,1-(u*4)%1)<.019)d-=44;
-  }else if(kind==='stone'){
-   const row=Math.floor(v*4),brick=(u*4+(row%2)*.5)%1;
-   if(Math.min(brick,1-brick)<.025||Math.min((v*4)%1,1-(v*4)%1)<.04)d-=38;
-  }else if(kind==='metal'){
-   d+=Math.sin(tau*(u*61+v*2))*4;rust=Math.max(0,cloud-.25)*60;
-   if(Math.min(u,1-u,v,1-v)<.015)d-=25;
-  }else if(kind==='cloth')d+=(Math.sin(tau*u*64)+Math.sin(tau*v*64))*4;
-  else if(kind==='earth')d+=Math.sin(tau*(u*19-v*17))*8;
-  else if(kind==='concrete'&&Math.min(u,1-u,v,1-v)<.012)d-=23;
-  const i=(y*size+x)*4;img.data[i]=clamp(base[0]+d+rust*.8);img.data[i+1]=clamp(base[1]+d-rust*.16);img.data[i+2]=clamp(base[2]+d-rust*.65);img.data[i+3]=255;
+  const u=x/size,v=y/size,cloud=fbm(u,v,seed),fine=noise(u,v,109,109,seed+7),grain=hash(x,y,seed+11)-.5;
+  const patch=smooth(.47,.72,fbm(u+.37,v+.21,seed+13));
+  const drip=smooth(.58,.84,noise(u,v,68,5,seed+20))*smooth(.34,.66,noise(u,v,13,3,seed+21));
+  let rgb=base,d=(cloud-.5)*40+(fine-.5)*13+grain*5,r=.84,h=.52+(fine-.5)*.12,metal=0,dirt=patch*.3;
+  if(kind==='plaster'){
+   // Wall height: worn institutional paint below, exposed plaster above.
+   const worldY=fract(1-v)*4,painted=1-smooth(1.05,1.12,worldY+(cloud-.5)*.08);
+   const chipped=smooth(.62,.79,fbm(u+.19,v-.13,seed+38)+noise(u,v,37,32,seed+39)*.13);
+   const paint=painted*(1-chipped);
+   rgb=base.map((c,i)=>mix(c,spec.paint[i],paint));
+   const exposed=smooth(.69,.84,noise(u,v,17,16,seed+41)*.65+cloud*.35);
+   rgb=rgb.map((c,i)=>mix(c,[105,100,90][i],exposed*.8));
+   const damp=(1-smooth(.05,.56,worldY))*.62+smooth(2.35,3.22,worldY)*.25;
+   dirt=clamp(patch*.45+drip*.55+damp*(.45+cloud*.55));
+   const crack=smooth(.008,.022,Math.abs(noise(u,v,13,12,seed+44)-.49));
+   d-= (1-crack)*smooth(.5,.76,cloud)*23;
+   h=.55-chipped*.08-exposed*.12+(fine-.5)*.09;r=mix(.65,.96,Math.max(chipped,dirt));
+  }else if(kind==='tile'){
+   // 8x8 tiles per four-meter atlas, with independent wear and dirty grout.
+   const tx=Math.floor(u*8),ty=Math.floor(v*8),edge=Math.min(fract(u*8),1-fract(u*8),fract(v*8),1-fract(v*8));
+   const grout=1-smooth(.018,.045,edge+(fine-.5)*.008),shade=hash(tx,ty,seed+17)-.5;
+   rgb=base.map((c,i)=>mix(c,[48,50,43][i],grout));
+   d+=shade*22;dirt=clamp(patch*.57+smooth(.56,.81,cloud)*.45+grout*.16);
+   h=mix(.60,.35,grout)+(fine-.5)*.035;r=mix(.62,.97,clamp(dirt+grout));
+  }else if(kind==='ceiling'){
+   dirt=clamp(patch*.72+drip*.18+smooth(.52,.79,cloud)*.4);
+   rgb=base.map((c,i)=>mix(c,[67,74,66][i],dirt*.5));r=.96;h=.51+(fine-.5)*.085;
+  }else if(kind==='concrete'){
+   dirt=clamp(patch*.55+drip*.38);h=.51+(fine-.5)*.17;r=.94;
+   d-=smooth(.77,.96,noise(u,v,57,61,seed+18))*27;
+  }else if(kind==='wood'){
+   const board=Math.floor(u*16),edge=Math.min(fract(u*16),1-fract(u*16));
+   const seam=1-smooth(.009,.034,edge),warp=noise(u,v,7,4,seed+14)*.018;
+   const fibers=noise(u+warp,v,150,9,seed+15),worn=smooth(.5,.78,cloud);
+   rgb=base.map((c,i)=>mix(c,[125,119,102][i],worn*.47));
+   d+=(fibers-.5)*27+(hash(board,0,seed+22)-.5)*24-seam*37;
+   h=.53+(fibers-.5)*.11-seam*.18;r=.82+worn*.12;dirt=patch*.35+seam*.24;
+  }else if(kind==='metal'||kind==='plate'){
+   const rust=smooth(.48,.77,cloud*.72+patch*.28),scratch=smooth(.75,.92,noise(u,v,172,6,seed+25));
+   rgb=base.map((c,i)=>mix(c,[111,67,42][i],rust*.92));d+=scratch*16;metal=mix(.85,.05,rust);r=mix(.38,.95,rust);h=.53+rust*.055+(fine-.5)*.05;dirt=patch*.24;
+   if(kind==='plate'){
+    const row=Math.floor(v*24),a=fract(u*24+(row%2)*.5)-.5,b=fract(v*24)-.5;
+    const ridge=1-smooth(.05,.14,Math.abs(a+b)*.72+Math.abs(a-b)*.17);
+    h+=ridge*.12;d+=ridge*13;
+   }
+  }else if(kind==='cloth'){d*=.65;dirt=patch*.23;r=.94;h=.5+(fine-.5)*.08}
+  else{dirt=patch*.38;h=.5+(fine-.5)*.14;r=.97}
+  const i=(y*size+x)*4;
+  for(let c=0;c<3;c++)color[i+c]=clamp((rgb[c]+d)*(1-dirt*.42)-(c===0?0:c===1?dirt*2:dirt*7),0,255);
+  color[i+3]=255;
+  if(detail){
+   surface[i]=255;surface[i+1]=clamp(r)*255;surface[i+2]=clamp(metal)*255;surface[i+3]=255;
+   height[i]=height[i+1]=height[i+2]=clamp(h)*255;height[i+3]=255;
+  }
  }
- ctx.putImageData(img,0,0);
- if(['plaster','concrete','stone'].includes(kind)){
-  for(let i=0;i<11;i++){let x=rand()*size,y=rand()*size;ctx.beginPath();ctx.moveTo(x,y);for(let j=0;j<5;j++){x+=(rand()-.5)*size*.08;y+=size*.026;ctx.lineTo(x,y)}ctx.strokeStyle='rgba(31,27,22,.19)';ctx.lineWidth=Math.max(.65,size/400);ctx.stroke()}
- }
- if(kind==='wood')for(let i=0;i<18;i++){const x=rand()*size,y=rand()*size;ctx.strokeStyle='rgba(39,25,16,.22)';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+size*.008,y+size*.12);ctx.stroke()}
- return canvas;
+ return {color,surface,height};
+}
+function texture(THREE,bytes,size,name,anisotropy,srgb=false){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size);img.data.set(bytes);ctx.putImageData(img,0,0);
+ const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+ // A single atlas covers four world meters. Tile and board scale is baked into the atlas.
+ tex.repeat.set(.25,.25);tex.anisotropy=anisotropy;tex.name='loder-'+name;
+ if(srgb)tex.colorSpace=THREE.SRGBColorSpace;
+ return tex;
 }
 export function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1){
- const size=profile==='high'?512:256;
- for(const [name,spec] of Object.entries(specs)){
+ const size=profile==='high'?1024:profile==='low'?256:512,aniso=Math.min(profile==='high'?8:4,anisotropy);
+ for(const [name,spec] of Object.entries(SPECS)){
   const mat=mats[name];if(!mat)continue;
-  const canvas=tile(spec,size),map=new THREE.CanvasTexture(canvas);
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(profile==='high'?8:4,anisotropy);map.name='loder-'+name;
-  mat.color.set(0xffffff);mat.map=map;
-  if(profile!=='low'&&!['grass','cloth','monster'].includes(name)){
-   const bump=new THREE.CanvasTexture(canvas);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.anisotropy=map.anisotropy;
-   mat.bumpMap=bump;mat.bumpScale=name==='metal'?.008:.025;
+  const detail=profile!=='low'&&!['earth','cloth'].includes(spec.kind);
+  const maps=generateMaterialMaps(name,size,detail);
+  mat.color.set(0xffffff);mat.map=texture(THREE,maps.color,size,name,aniso,true);
+  if(detail){
+   const surface=texture(THREE,maps.surface,size,name+'-surface',aniso);
+   mat.roughness=1;mat.roughnessMap=surface;
+   if(['metal','plate'].includes(spec.kind)){mat.metalness=1;mat.metalnessMap=surface}
+   mat.bumpMap=texture(THREE,maps.height,size,name+'-height',aniso);
+   mat.bumpScale=spec.kind==='tile'?.009:spec.kind==='metal'?.003:spec.kind==='plate'?.008:.006;
   }
   mat.needsUpdate=true;
  }
 }
-export function meterUV(geometry){
+export function meterUV(geometry,ox=0,oy=0,oz=0){
  const p=geometry.attributes.position,n=geometry.attributes.normal,uv=geometry.attributes.uv;if(!p||!n||!uv)return geometry;
  for(let i=0;i<p.count;i++){
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+  const x=p.getX(i)+ox,y=p.getY(i)+oy,z=p.getZ(i)+oz;
   if(Math.abs(n.getX(i))>.9)uv.setXY(i,z,y);else if(Math.abs(n.getY(i))>.9)uv.setXY(i,x,z);else uv.setXY(i,x,y);
  }
  uv.needsUpdate=true;return geometry;

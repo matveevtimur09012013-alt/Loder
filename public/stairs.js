@@ -1,13 +1,14 @@
 import * as THREE from '/vendor/three.module.js';
+import { meterUV } from './materials.js';
 
 export function createStairwell(_THREE, scene, material) {
  const group=new THREE.Group();group.name='stairwell';
  const addBox=(x,y,z,sx,sy,sz,mat)=>{
-  const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+  const mesh=new THREE.Mesh(meterUV(new THREE.BoxGeometry(sx,sy,sz),x,y,z),mat);
   mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;
  };
- const wall=material.clone();wall.color.set(0x938d82);
- const tread=material.clone();tread.color.set(0x7a7468);
+ const wall=material.clone();wall.color.set(0xc1c7c0);
+ const tread=material.clone();tread.color.set(0xadb4ae);
  // Continuous supported steps: 13 risers over 2.6m, with no open gaps.
  const count=13,run=5,rise=2.6;
  for(let i=0;i<count;i++){

@@ -9,14 +9,14 @@ import { createShortcutLock } from './shortcut-lock.mjs';
 
 const canvas=document.querySelector('#world');
 const renderOptions=new URLSearchParams(location.search),qualityProfiles={low:{antialias:false,shadow:512,shadowInterval:200},medium:{antialias:false,shadow:1024,shadowInterval:100},high:{antialias:true,shadow:2048,shadowInterval:50}},graphicsProfile=qualityProfiles[renderOptions.get('graphics')]||qualityProfiles.medium,shadowMapSize=Math.max(256,Math.min(4096,Number(renderOptions.get('shadow'))||graphicsProfile.shadow)),renderer=new THREE.WebGLRenderer({canvas,antialias:renderOptions.has('aa')?renderOptions.get('aa')==='1':graphicsProfile.antialias,powerPreference:'high-performance'});
-renderer.setPixelRatio(1);renderer.shadowMap.enabled=renderOptions.get('shadows')!=='0';renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+renderer.setPixelRatio(1);renderer.shadowMap.enabled=renderOptions.get('shadows')!=='0';renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x111919);scene.fog=new THREE.FogExp2(0x111919,.023);
 const camera=new THREE.PerspectiveCamera(74,1,.08,100);camera.rotation.order='YXZ';
-const hemi=new THREE.HemisphereLight(0x98a5a0,0x51463b,1.2);scene.add(hemi);
-const moon=new THREE.DirectionalLight(0xa7b8c1,2.0);moon.position.set(-12,24,5);moon.castShadow=true;moon.shadow.mapSize.set(shadowMapSize,shadowMapSize);moon.shadow.camera.left=-50;moon.shadow.camera.right=50;moon.shadow.camera.top=50;moon.shadow.camera.bottom=-50;scene.add(moon);
-const flashlight=new THREE.SpotLight(0xffe8c5,82,23,Math.PI/5.5,.78,1.45);flashlight.castShadow=true;flashlight.shadow.mapSize.set(Math.min(shadowMapSize,1024),Math.min(shadowMapSize,1024));scene.add(flashlight);scene.add(flashlight.target);
-const indoorLight=new THREE.PointLight(0xe7b280,24,13,2);indoorLight.position.set(25,2.7,10);scene.add(indoorLight);
-const mats={grass:new THREE.MeshStandardMaterial({color:0x303e34,roughness:1}),ground:new THREE.MeshStandardMaterial({color:0x302d27,roughness:.93}),wall:new THREE.MeshStandardMaterial({color:0x5a5146,roughness:.95}),inner:new THREE.MeshStandardMaterial({color:0x45423a,roughness:.92}),wood:new THREE.MeshStandardMaterial({color:0x49372a,roughness:.86}),metal:new THREE.MeshStandardMaterial({color:0x444a47,metalness:.65,roughness:.55}),board:new THREE.MeshStandardMaterial({color:0x79583a,roughness:.9}),stone:new THREE.MeshStandardMaterial({color:0x54554d,roughness:.92}),cloth:new THREE.MeshStandardMaterial({color:0x252a27,roughness:.9}),item:new THREE.MeshStandardMaterial({color:0xc4a96e,emissive:0x38230c,roughness:.5}),monster:new THREE.MeshStandardMaterial({color:0x171818,roughness:.6}),red:new THREE.MeshStandardMaterial({color:0xc63024,emissive:0x78120d,emissiveIntensity:2}),goldGlow:new THREE.MeshStandardMaterial({color:0x9b7938,emissive:0xa57925,emissiveIntensity:1.5})};
+const hemi=new THREE.HemisphereLight(0xa0b2b7,0x3b423a,.85);scene.add(hemi);
+const moon=new THREE.DirectionalLight(0xa7b8c1,1.65);moon.position.set(-12,24,5);moon.castShadow=true;moon.shadow.mapSize.set(shadowMapSize,shadowMapSize);moon.shadow.camera.left=-50;moon.shadow.camera.right=50;moon.shadow.camera.top=50;moon.shadow.camera.bottom=-50;scene.add(moon);
+const flashlight=new THREE.SpotLight(0xe3ebec,80,23,Math.PI/5.5,.82,1.45);flashlight.castShadow=true;flashlight.shadow.mapSize.set(Math.min(shadowMapSize,1024),Math.min(shadowMapSize,1024));scene.add(flashlight);scene.add(flashlight.target);
+const indoorLight=new THREE.PointLight(0xc4d5bd,19,13,2);indoorLight.position.set(25,2.7,10);scene.add(indoorLight);
+const mats={grass:new THREE.MeshStandardMaterial({color:0x303e34,roughness:1}),ground:new THREE.MeshStandardMaterial({color:0x302d27,roughness:.93}),wall:new THREE.MeshStandardMaterial({color:0x5a5146,roughness:.95}),inner:new THREE.MeshStandardMaterial({color:0x45423a,roughness:.92}),ceiling:new THREE.MeshStandardMaterial({color:0x4c534e,roughness:.96}),plate:new THREE.MeshStandardMaterial({color:0x515952,roughness:.85,metalness:.45}),wood:new THREE.MeshStandardMaterial({color:0x49372a,roughness:.86}),metal:new THREE.MeshStandardMaterial({color:0x444a47,metalness:.65,roughness:.55}),board:new THREE.MeshStandardMaterial({color:0x79583a,roughness:.9}),stone:new THREE.MeshStandardMaterial({color:0x54554d,roughness:.92}),cloth:new THREE.MeshStandardMaterial({color:0x252a27,roughness:.9}),item:new THREE.MeshStandardMaterial({color:0xc4a96e,emissive:0x38230c,roughness:.5}),monster:new THREE.MeshStandardMaterial({color:0x171818,roughness:.6}),red:new THREE.MeshStandardMaterial({color:0xc63024,emissive:0x78120d,emissiveIntensity:2}),goldGlow:new THREE.MeshStandardMaterial({color:0x9b7938,emissive:0xa57925,emissiveIntensity:1.5})};
 applyWorldMaterials(THREE,mats,renderOptions.get('graphics')||'medium',renderer.capabilities.getMaxAnisotropy());
 const zoneA=new THREE.Group(),zoneB=new THREE.Group();scene.add(zoneA,zoneB);zoneB.visible=false;const staticMeshes=new Map([[zoneA,[]],[zoneB,[]]]),ITEM_TYPES=['doll','mirror','candle','book'],raycastHits=[],aimCenter=new THREE.Vector2(0,0),boxGeometries=new Map(),cylinderGeometries=new Map(),bushGeometry=new THREE.IcosahedronGeometry(1,1),bushMaterials=[0x263a2e,0x304333,0x374435].map(color=>new THREE.MeshStandardMaterial({color,roughness:1})),cocoonWireMaterial=new THREE.MeshStandardMaterial({color:0x77766c,metalness:.7,roughness:.38});const keyboard=createKeyboard();let nextShadowRefresh=0;let gameState=null,myId=null,myRole='engineer',gameMode='solo',socket=null,locked=false,yaw=0,pitch=0,keys={},leftMouse=false,lastSend=0,aimInfo='';
 const diagnosticsEnabled=renderOptions.get('debug')==='1',benchmarkMode=renderOptions.get('benchmark')==='1',diagnosticPanel=document.querySelector('#diagnostics'),frameSamples=[],syncSamples=[],messageTimes=[],gpuPendingQueries=[],gpuFrameTimes=[];let previousFrame=0,lastDiagnosticUpdate=0,raycastCount=0,lastRaycastCount=0,lastResourceScan=0,benchmarkInitialized=false,gpuTimerExtension=null,lastRaycastAt=0;
@@ -26,7 +26,7 @@ function updateDiagnostics(now){if(!diagnosticsEnabled)return;if(previousFrame){
 function setText(selector,value){const element=typeof selector==='string'?document.querySelector(selector):selector,text=String(value);if(element.textContent!==text)element.textContent=text}
 function startBenchmark(){if(!benchmarkMode||benchmarkInitialized)return;const fixture={room:'BENCH01',mode:'coop',playersOnline:2,status:'WAITING',elapsed:0,players:[{id:'benchmark-local',role:'engineer',x:15,z:13,yaw:.35,pitch:-.08,state:'FREE',bot:false,inventory:[],cocoonTimer:40,rescue:0,rescueProgress:0,rescueTarget:null,recorderCooldown:0,invulnerable:0,speedBoost:0},{id:'benchmark-partner',role:'scout',x:18,z:13,yaw:0,pitch:0,state:'FREE',bot:false,inventory:[],cocoonTimer:40,rescue:0,rescueProgress:0,rescueTarget:null,recorderCooldown:0,invulnerable:0,speedBoost:0}],monster:{x:8,z:9,yaw:0,state:'PATROL'},items:[{type:'doll',x:14,y:.14,z:12},{type:'mirror',x:16,y:.14,z:12},{type:'candle',x:17,y:.14,z:14},{type:'book',x:12,y:.14,z:15}],windows:[{id:'north',x:13,z:6,hp:2,repairProgress:0,breakProgress:0},{id:'east',x:32,z:10.5,hp:1,repairProgress:0,breakProgress:0},{id:'south',x:25,z:24,hp:0,repairProgress:0,breakProgress:0},{id:'west',x:8,z:19.5,hp:2,repairProgress:0,breakProgress:0}],ritual:{state:'LOCKED',progress:0,crisis:0,slots:[]},pings:[]};myId='benchmark-local';myRole='engineer';gameMode='coop';syncState(fixture);camera.position.set(15,1.62,13);camera.rotation.set(-.08,.35,0,'YXZ');benchmarkInitialized=true;if(diagnosticsEnabled)diagnosticPanel.classList.remove('hidden');window.__benchmarkStats=()=>{let lights=0,shadowLights=0;scene.traverse(o=>{if(o.isLight){lights++;if(o.castShadow)shadowLights++}});const materialSet=new Set();scene.traverse(o=>{if(o.material)for(const material of Array.isArray(o.material)?o.material:[o.material])materialSet.add(material)});const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');window.gpuFrameTimes=gpuFrameTimes;return{width:canvas.width,height:canvas.height,dpr:renderer.getPixelRatio(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,materials:materialSet.size,lights,shadowLights,shadowEnabled:renderer.shadowMap.enabled,antialias:renderOptions.has('aa')?renderOptions.get('aa')==='1':graphicsProfile.antialias,shadowMapSize,webgl:gl.getParameter(gl.VERSION),gpuRenderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unavailable',gpuVendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):'unavailable',gpuTimerQuery:!!(gpuTimerExtension=gl.getExtension('EXT_disjoint_timer_query_webgl2')),jsHeap:performance.memory?.usedJSHeapSize??null}};window.dispatchEvent(new CustomEvent('benchmark-ready'))}
 function belongsTo(object,group){for(let current=object;current;current=current.parent)if(current===group)return true;return false}
-function box(group,x,y,z,sx,sy,sz,material,cast=true,receive=true,track=true){const key=`${sx},${sy},${sz}`;let geometry=boxGeometries.get(key);if(!geometry){geometry=meterUV(new THREE.BoxGeometry(sx,sy,sz));boxGeometries.set(key,geometry)}const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=cast;mesh.receiveShadow=receive;group.add(mesh);if(track)staticMeshes.get(group)?.push(mesh);return mesh}
+function box(group,x,y,z,sx,sy,sz,material,cast=true,receive=true,track=true){const architectural=material===mats.wall||material===mats.inner||material===mats.ground||material===mats.grass||material===mats.stone||material===mats.ceiling||material===mats.plate;const uvOffset=n=>((n%4)+4)%4;const ox=architectural?uvOffset(x):0,oy=architectural?uvOffset(y):0,oz=architectural?uvOffset(z):0;const key=`${sx},${sy},${sz},${ox},${oy},${oz}`;let geometry=boxGeometries.get(key);if(!geometry){geometry=meterUV(new THREE.BoxGeometry(sx,sy,sz),ox,oy,oz);boxGeometries.set(key,geometry)}const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=cast;mesh.receiveShadow=receive;group.add(mesh);if(track)staticMeshes.get(group)?.push(mesh);return mesh}
 function cylinder(group,x,y,z,r1,r2,h,material,segments=12){const key=`${r1},${r2},${h},${segments}`;let geometry=cylinderGeometries.get(key);if(!geometry){geometry=new THREE.CylinderGeometry(r1,r2,h,segments);cylinderGeometries.set(key,geometry)}const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh}
 function floor(group,x,z,sx,sz,material,y=-.13){return box(group,x,y,z,sx,.25,sz,material,false,true)}
 function buildWorldA(){
@@ -42,8 +42,8 @@ function buildWorldA(){
   for(let x=0;x<=40;x+=4){box(zoneA,x,1.5,0,.18,3,.18,mats.wood);box(zoneA,x,1.5,30,.18,3,.18,mats.wood)}for(let z=0;z<=30;z+=4){box(zoneA,0,1.5,z,.18,3,.18,mats.wood);box(zoneA,40,1.5,z,.18,3,.18,mats.wood)}
   // Building floor and broken-up exterior walls leave proper windows and a front entry.
   const wallH=3.2,th=.5;
-  const wallX=(x,z1,z2)=>box(zoneA,x,wallH/2,z1+(z2-z1)/2,th,wallH,z2-z1,mats.wall);
-  const wallZ=(z,x1,x2)=>box(zoneA,x1+(x2-x1)/2,wallH/2,z,x2-x1,wallH,th,mats.wall);
+  const wallX=(x,z1,z2,mat=mats.wall)=>box(zoneA,x,wallH/2,z1+(z2-z1)/2,th,wallH,z2-z1,mat);
+  const wallZ=(z,x1,x2,mat=mats.wall)=>box(zoneA,x1+(x2-x1)/2,wallH/2,z,x2-x1,wallH,th,mat);
   // west facade: opening for west window at z 18.75..20.25
   wallX(8,6,18.75);wallX(8,20.25,24);
   // east facade: east window at z 9.75..11.25
@@ -53,17 +53,17 @@ function buildWorldA(){
   // south facade: south window opening
   wallZ(24,8,24.25);wallZ(24,25.75,32);
   // inner room walls: openings are left at doors
-  wallX(18,6,9.25);wallX(18,10.75,18.25);wallX(18,19.75,24);
-  wallZ(15,8,12.25);wallZ(15,13.75,24.25);wallZ(15,25.75,32);
+  wallX(18,6,9.25,mats.inner);wallX(18,10.75,18.25,mats.inner);wallX(18,19.75,24,mats.inner);
+  wallZ(15,8,12.25,mats.inner);wallZ(15,13.75,24.25,mats.inner);wallZ(15,25.75,32,mats.inner);
   // Roof and doorway lintels.
-  box(zoneA,20,3.32,15,24.4,.24,18.4,mats.inner);
+  box(zoneA,20,3.32,15,24.4,.24,18.4,mats.ceiling);
   for(const [x,z,axis] of [[18,10,'x'],[18,19,'x'],[13,15,'z'],[25,15,'z']])box(zoneA,x,2.73,z,axis==='x'?.5:1.5,.98,axis==='x'?1.5:.5,mats.inner);
   // upper window lintels and sills; replace with boards according to state.
   for(const w of [{x:13,z:6,axis:'z'},{x:32,z:10.5,axis:'x'},{x:25,z:24,axis:'z'},{x:8,z:19.5,axis:'x'}]){
     if(w.axis==='z'){box(zoneA,w.x,2.65,w.z,1.55,.95,.55,mats.wall);box(zoneA,w.x,.38,w.z,1.55,.76,.55,mats.wall)}else{box(zoneA,w.x,2.65,w.z,.55,.95,1.55,mats.wall);box(zoneA,w.x,.38,w.z,.55,.76,1.55,mats.wall)}
   }
   // pump room squeaky floor plates, racks, shelves and closets.
-  const squeak=new THREE.MeshStandardMaterial({color:0x514334,roughness:.95});box(zoneA,25,.015,10.5,6,.035,3,squeak,false);
+  box(zoneA,25,.055,10.5,6,.035,3,mats.plate,false);
   for(const [x,z] of [[10,22],[30,22]]){box(zoneA,x,1.1,z,1.7,2.2,1.1,mats.wood);box(zoneA,x,2.25,z,1.8,.1,1.2,mats.metal);for(const dx of [-.43,.43]){box(zoneA,x+dx,1.12,z-.565,.81,2.04,.035,mats.board,false,true,false);box(zoneA,x+dx*.32,1.18,z-.61,.07,.23,.065,mats.metal,false,true,false)}}
   for(const [x,z] of [[11,9],[15,12],[21,8],[29,12],[11,19],[15,21],[21,18],[29,20]]){for(const dx of [-.62,.62])for(const dz of [-.36,.36]){const leg=box(zoneA,x+dx,.44,z+dz,.09,.88,.09,mats.metal);leg.userData.raycastIgnore=true}const brace=box(zoneA,x,.21,z,1.27,.065,.08,mats.wood);brace.userData.raycastIgnore=true;const tabletop=box(zoneA,x,.93,z,1.45,.08,.95,mats.wood);tabletop.userData.raycastIgnore=true}
   // Overhead utility fixtures, without changing walkable routes.
@@ -78,13 +78,13 @@ function buildWorldB(){
   floor(zoneB,108,8,16,16,mats.stone);
   // basement perimeter walls
   box(zoneB,108,1.3,0,16,2.6,.35,mats.wall);box(zoneB,108,1.3,16,16,2.6,.35,mats.wall);box(zoneB,100,1.3,8,.35,2.6,16,mats.wall);box(zoneB,116,1.3,8,.35,2.6,16,mats.wall);
-  box(zoneB,104.45,2.50,8,8.9,.18,16,mats.stone);box(zoneB,115.05,2.50,8,1.9,.18,16,mats.stone);
-  box(zoneB,111.5,2.50,2.95,5.2,.18,5.9,mats.stone);box(zoneB,111.5,2.50,12.05,5.2,.18,7.9,mats.stone);
+  box(zoneB,104.45,2.50,8,8.9,.18,16,mats.ceiling);box(zoneB,115.05,2.50,8,1.9,.18,16,mats.ceiling);
+  box(zoneB,111.5,2.50,2.95,5.2,.18,5.9,mats.ceiling);box(zoneB,111.5,2.50,12.05,5.2,.18,7.9,mats.ceiling);
   for(const [x,z] of [[104,4],[112,4],[104,12],[112,12]])box(zoneB,x,1.3,z,1,2.6,1,mats.stone);
   // pentagram inlay, circle and five-point star
   const circle=new THREE.Mesh(new THREE.TorusGeometry(1.48,.045,8,80),mats.goldGlow);circle.rotation.x=Math.PI/2;circle.position.set(108,.03,11);zoneB.add(circle);
   const starPts=[];for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?0.67:1.25;starPts.push(new THREE.Vector3(108+Math.cos(a)*r,.045,11+Math.sin(a)*r))}const starGeom=new THREE.BufferGeometry().setFromPoints([...starPts,starPts[0]]);const star=new THREE.Line(starGeom,new THREE.LineBasicMaterial({color:0xc29a4c}));zoneB.add(star);
-  const ritualLight=new THREE.PointLight(0xc47929,22,8,2);ritualLight.position.set(108,1.1,11);zoneB.add(ritualLight);
+  const ritualLight=new THREE.PointLight(0xc49b6c,15,8,2);ritualLight.position.set(108,1.1,11);zoneB.add(ritualLight);
   for(let i=0;i<4;i++){const a=-Math.PI/2+i*Math.PI/2;const x=108+Math.cos(a)*1.22,z=11+Math.sin(a)*1.22;box(zoneB,x,.28,z,.5,.55,.5,mats.stone);cylinder(zoneB,x,.63,z,.22,.18,.16,mats.goldGlow,8)}
 }
 buildWorldA();buildWorldB();zoneB.position.set(-85,-2.6,0);const stairwell=createStairwell(THREE,scene,mats.stone);const stairMeshes=[];stairwell.traverse(o=>{if(o.isMesh)stairMeshes.push(o)});
@@ -120,7 +120,7 @@ function syncState(s){
  if(localLife!==local.state){if(local.state!=='FREE'){keyboard.clear();keys={};leftMouse=false}localLife=local.state}
  if(zoneA.visible!==showA||zoneB.visible!==showB){
   zoneA.visible=showA;zoneB.visible=showB;scene.fog.density=basement?.027:.020;
-  scene.background.set(basement?0x101416:0x172020);hemi.intensity=basement?.85:1.15;
+  scene.background.set(basement?0x101416:0x172020);hemi.intensity=basement?.61:.85;
   indoorLight.position.set(basement?23:25,basement?-.65:2.7,basement?11:10);nextShadowRefresh=0;
  }
  const visible=e=>onStairs||floorOf(e)==='STAIRS'||floorOf(e)===zone;
