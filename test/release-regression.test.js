@@ -59,3 +59,39 @@ test('item dropped facing a wall remains reachable',()=>{
  assert.equal(item.state,'ground');assert.ok(item.x<17.75);
  const {positionFree}=require('../src/game');assert.ok(positionFree(item.x,item.z,g,.08));
 });
+
+// Exercise actual approaches, not just a teleport to one hardcoded interaction point.
+test('both cages can be rescued from their accessible front and inner sides',()=>{
+ for(const x of [102,114])for(const [dx,dz] of [[0,-1.15],[0,1.15],[x===102?1.15:-1.15,0]]){
+  const g=createGame('RESCUEA','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});
+  g.monster.state='DESPAWNED';const [a,b]=g.players;b.state='COCOONED';b.x=x;b.z=14;b.location='BASEMENT';b.cocoonSide=x===102?'left':'right';a.x=x+dx;a.z=14+dz;a.location='BASEMENT';
+  assert.equal(publicState(g,2).players[0].rescueAvailable,true);
+  const timer=b.cocoonTimer;applyInput(g,'a','engineer',{interact:true});for(let i=0;i<20;i++)tick(g,.05);
+  assert.equal(b.cocoonTimer,timer);assert.ok(publicState(g,2).players[1].receivedRescueProgress>.9);
+  applyInput(g,'a','engineer',{});tick(g,.05);assert.equal(a.rescue,0);assert.ok(b.cocoonTimer<timer);
+  applyInput(g,'a','engineer',{interact:true});for(let i=0;i<60;i++)tick(g,.05);
+  assert.equal(b.state,'FREE');assert.ok(b.invulnerable>0);
+ }
+});
+test('rescue cannot start remotely or while on stairs',()=>{
+ const g=createGame('RESCUEB','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});g.monster.state='DESPAWNED';
+ const [a,b]=g.players;b.state='COCOONED';b.x=114;b.z=14;b.location='BASEMENT';a.x=112.95;a.z=14;a.location='STAIRS';a.stairsProgress=.8;
+ applyInput(g,'a','engineer',{interact:true});tick(g,.05);assert.equal(a.rescue,0);
+ a.location='BASEMENT';a.x=108;a.z=10;tick(g,.05);assert.equal(a.rescue,0);
+});
+test('monster actually leaves the basement after cocooning instead of immediately hunting a walking rescuer',()=>{
+ const g=createGame('RESCUEC','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});
+ const [a,b]=g.players,m=g.monster;a.state='COCOONED';a.x=114;a.z=14;a.location='BASEMENT';b.x=112.95;b.z=14;b.location='BASEMENT';
+ m.x=112.2;m.z=14;m.state='PATROL';m.patrolExit=10;
+ applyInput(g,'b','scout',{interact:true});for(let i=0;i<60;i++)tick(g,.05);
+ assert.equal(a.state,'FREE');assert.equal(b.state,'FREE');assert.equal(m.state,'PATROL');assert.ok(m.patrolExit>0);
+});
+test('solo companion completes a real carry and rescue with an active monster',()=>{
+ const g=createGame('RESCUED','solo');applyInput(g,'a','engineer',{});
+ const [a,b]=g.players,m=g.monster;g.items.forEach((item,i)=>{[item.x,item.z]=[[11,9],[15,12],[21,18],[29,20]][i]});
+ a.state='CARRIED';m.carryId=a.id;m.state='CARRY_TO_COCOON';m.x=109;m.z=7;
+ b.x=24.39;b.z=9.5;
+ let entered=false;
+ for(let i=0;i<1000&&a.state!=='FREE'&&g.status!=='DEFEAT';i++){tick(g,.05);if(a.state==='COCOONED')entered=true}
+ assert.ok(entered);assert.equal(a.state,'FREE');assert.equal(b.state,'FREE');assert.ok(a.invulnerable>0);
+});
