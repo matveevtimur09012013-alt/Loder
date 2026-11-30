@@ -8,7 +8,8 @@
     "start": "node server.js",
     "test": "node --test test/game.test.js test/interactions.test.js",
     "test:server": "node --test test/server.test.js",
-    "test:integration": "node test/modes.integration.js"
+    "test:integration": "node test/modes.integration.js",
+    "benchmark": "node test/performance.benchmark.cjs"
   },
   "dependencies": {
     "three": "^0.180.0",
