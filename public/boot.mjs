@@ -1,7 +1,7 @@
 // Imports are real module loads, including the transitive Three.js dependencies.
 export const GAME_MODULES=Object.freeze([
  '/vendor/three.module.js','/interpolation.mjs','/stairs.js','/materials.js',
- '/actors.js','/monster-audio.mjs','/mouse-look.mjs','/keyboard.mjs',
+ '/actors.js','/monster-audio.mjs','/soundscape.mjs','/mouse-look.mjs','/keyboard.mjs',
  '/shortcut-lock.mjs','/sky.mjs','/client.js'
 ]);
 export async function runStartup({load,report,prepare}){
