@@ -9,3 +9,5 @@
 .result-card p{color:#a6b0a6}.result-card button{margin:8px 4px 0;border:1px solid #77796e;background:#343b36;color:#e8e6d9;padding:12px 15px;font:700 11px system-ui;cursor:pointer}
 .result-card button:first-of-type{background:#a9443e;border-color:#b96051}
 @media(min-width:850px){.topbar{height:43px;gap:14px;padding:0 15px}.brand small,.map-label{display:none}.hud{font-size:10px;max-width:760px;left:50%;transform:translateX(-50%);right:auto;width:calc(100% - 24px);bottom:10px}.controls{font-size:8px;opacity:.75}.role-card,.ritual-card{padding:7px 11px}.alertbar{font-size:9px}.feed{max-width:72%;font-size:11px}.vignette{background:radial-gradient(ellipse,transparent 48%,#03050666 100%)}}
+
+.protected-play{display:flex!important;align-items:center;gap:8px;margin:14px 0 0;line-height:1.5;cursor:pointer}.protected-play input{accent-color:#a9443e}.shortcut-lock-status{position:absolute;top:48px;right:15px;z-index:3;font:9px monospace;color:#c1c7bd;background:#090c0dc4;padding:4px 6px;pointer-events:none}
