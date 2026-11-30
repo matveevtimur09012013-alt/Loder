@@ -28,3 +28,19 @@ test('single context mixer resumes, supports overlapping voices and clears them 
  for(let i=0;i<40;i++)audio.play('tile');assert.ok(audio.voiceCount<=28);
  audio.setMuted(true);assert.equal(audio.voiceCount,0);assert.equal(audio.play('tile'),null);
 });
+
+test('idle indoor play is silent: no permanent noise beds or remote monster breathing',()=>{
+ const played=[],loops=[],audio={ready:true,play:(name,opt)=>played.push({name,opt}),loop:(key,name,opt)=>loops.push({name,gain:opt.gain})};
+ const director=createSoundDirector(audio,()=>({gain:.2})),s=fixture(),local=s.players[0];
+ director.ingest(s);director.update(s,local,100);
+ assert.equal(played.length,0);assert.ok(loops.every(v=>v.gain===0));
+ director.update(s,local,1000);assert.equal(played.length,0);
+ s.monster.state='HUNT';director.update(s,local,1500);
+ assert.ok(played.some(v=>v.name==='heart'));assert.ok(played.some(v=>v.name==='monsterBreath'));
+});
+test('outdoors the only persistent ambient layer is the quiet tonal cosmic hum',()=>{
+ const active=[],audio={ready:true,play(){},loop:(key,name,opt)=>{if(opt.gain>0)active.push({name,gain:opt.gain})}};
+ const s=fixture();s.players[0].x=4;s.players[0].z=4;
+ const director=createSoundDirector(audio,()=>({gain:.1}));director.ingest(s);director.update(s,s.players[0],100);
+ assert.deepEqual(active,[{name:'hum',gain:.055}]);
+});

@@ -141,7 +141,7 @@ soundButton.onclick=async()=>{
 };
 async function menuSound(event){
  if(benchmarkMode||soundMuted||myId)return;
- if(await enableGameSound()&&!myId){soundscape.loop('menu','menu',{gain:.16});if(event.target.closest('button'))soundscape.play('ui',{gain:.23})}
+ if(await enableGameSound()&&!myId){soundscape.loop('menu','menu',{gain:.055});if(event.target.closest('button'))soundscape.play('ui',{gain:.23})}
 }
 document.querySelector('#join').addEventListener('click',menuSound);
 document.addEventListener('pointerdown',e=>{if(e.target!==soundButton&&myId&&!soundscape.ready)void enableGameSound()},{capture:true});

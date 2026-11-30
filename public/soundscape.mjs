@@ -7,7 +7,7 @@ export const SOUND_LENGTHS=Object.freeze({
  growl:1.35,hunt:1.5,grab:.75,hammer:.34,break:.68,pickup:.22,drop:.42,
  recorder:1.6,wire:1.05,rescue:.8,place:.5,heart:.48,victory:3.5,defeat:2,ui:.10
 });
-const LOOPS=new Set(['wind','hum','room','menu','breath','monsterBreath','chant','ritual']);
+const LOOPS=new Set(['hum','menu','chant','ritual']);
 const STEPS=new Set(['earth','tile','wood','metal','monsterStep']);
 export function synthSound(name,seed=317,rate=RATE){
  if(!Object.hasOwn(SOUND_LENGTHS,name))throw Error('Unknown sound '+name);
@@ -30,19 +30,19 @@ export function synthSound(name,seed=317,rate=RATE){
    if(wood)v+=.15*hit(184,13);
   }else if(name==='wind'||name==='room'){
    const swell=.6+.28*Math.sin(TAU*u)+.12*Math.sin(TAU*u*3);
-   v=(slow*(name==='wind'?2.5:1.2)+band*(name==='wind'?.42:.11))*swell;
+   v=slow*.8*swell;
   }else if(name==='hum'||name==='menu'||name==='ritual'){
    const f=name==='menu'?46:name==='ritual'?51:36;
-   v=.19*osc(f,.65*sin(.25))+.10*osc(f*1.5,.4*sin(.5))+.06*osc(f*2.025,.4*sin(.75))+.08*slow;
+   v=.14*osc(f,.28*sin(.25))+.055*osc(f*1.5,.2*sin(.5))+.025*osc(f*2,.2*sin(.75));
    v*=.64+.25*Math.sin(TAU*u)+.10*Math.sin(TAU*u*2);
-   if(name==='menu')v+=.055*osc(f*2.12,2*sin(.12));
+   if(name==='menu')v+=.035*osc(f*2.12,.5*sin(.12));
   }else if(name==='breath'||name==='monsterBreath'||name==='whisper'||name==='chant'||name==='recorder'||name==='hunt'){
    const monster=name==='monsterBreath'||name==='hunt',voice=name==='chant'||name==='recorder'||name==='hunt';
    const pulse=.12+.88*Math.pow(Math.sin(Math.PI*clamp(u))*Math.sin(TAU*u*1.5)**2,1.1);
    const freq=name==='hunt'?104+180*Math.sin(Math.PI*u):name==='chant'?76+11*Math.sin(TAU*u*3):name==='recorder'?118+23*Math.sin(TAU*u*4):monster?49:95;
    phase+=TAU*freq/rate;
    const vowel=Math.sin(phase)*.33+Math.sin(phase*2.03)*.16+Math.sin(phase*6.1)*.09;
-   const hiss=band*(monster?.88:.57)+high*.22;
+   const hiss=band*(monster?.42:.24)+high*.035;
    v=pulse*(hiss+(voice?vowel:monster?.10*Math.sin(phase):0));
    if(name==='recorder')v+=.13*high*(.4+.6*Math.sin(TAU*7*t)**2);
   }else if(name==='heart'){
@@ -94,7 +94,7 @@ export function createSoundscape(bank,report=()=>{},Context=globalThis.AudioCont
     ctx=new Context();master=ctx.createGain();master.gain.value=.72;master.connect(ctx.destination);
     for(const [name,samples] of Object.entries(bank)){const b=ctx.createBuffer(1,samples.length,RATE);b.copyToChannel(samples,0);buffers.set(name,b)}
     wet=null;convolver=null;
-    try{convolver=ctx.createConvolver();wet=ctx.createGain();wet.gain.value=.26;const impulse=ctx.createBuffer(2,Math.floor(RATE*1.3),RATE);
+    try{convolver=ctx.createConvolver();wet=ctx.createGain();wet.gain.value=.13;const impulse=ctx.createBuffer(2,Math.floor(RATE*1.3),RATE);
      for(let ch=0;ch<2;ch++){const a=impulse.getChannelData(ch);let s=291+ch*997;for(let i=0;i<a.length;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;a[i]=(s/4294967296*2-1)*Math.pow(1-i/a.length,2.8)*.26}}
      convolver.buffer=impulse;convolver.connect(wet);wet.connect(master);
     }catch{wet=null;convolver=null}
@@ -106,9 +106,9 @@ export function createSoundscape(bank,report=()=>{},Context=globalThis.AudioCont
  }
  function adjust(v,opt={}){
   const gain=clamp(opt.gain??1)*.8;set(v.gain.gain,gain);
-  set(v.filter.frequency,opt.blocked?720:opt.otherFloor?1100:16000);
+  set(v.filter.frequency,opt.blocked?720:opt.otherFloor?1100:v.key?1800:6500);
   if(v.pan)set(v.pan.pan,clamp(opt.pan??0,-.9,.9));
-  if(v.send)set(v.send.gain,opt.basement?.25:.035);
+  if(v.send)set(v.send.gain,opt.basement?.14:0);
  }
  function play(name,opt={}){
   if(muted||!ready()||!buffers.has(name)||(opt.gain??1)<.002)return null;
@@ -160,7 +160,7 @@ export function snapshotCues(before,after){
  return out;
 }
 export function createSoundDirector(audio,spatial){
- let prior=null,queue=[],steps=new Map(),nextAmbient=0,nextHeart=0;
+ let prior=null,queue=[],steps=new Map(),nextAmbient=0,nextHeart=0,nextBreath=0,nextMonsterBreath=0;
  const add=(name,source,volume=1,local=false)=>queue.push({name,source,volume,local});
  function ingest(s){
   if(prior&&prior.room!==s.room){steps.clear();queue=[];prior=null}
@@ -184,19 +184,24 @@ export function createSoundDirector(audio,spatial){
   for(const cue of queue){if(terminal&&!cue.local)continue;const opt=cue.local?{gain:cue.volume}:spatial(cue.source,cue.volume);audio.play(cue.name,opt)}
   queue=[];
   const basement=local.location==='BASEMENT'||local.x>90,inside=local.x>=8&&local.x<=32&&local.z>=6&&local.z<=24,exterior=!basement&&!inside;
-  const mon=s.monster,monsterOpt=spatial(mon,.36),threat=mon.state==='DESPAWNED'?0:clamp(monsterOpt.gain*2.4);
+  const mon=s.monster,monsterOpt=spatial(mon,.28),threat=mon.state==='DESPAWNED'?0:clamp(monsterOpt.gain*3.5);
+  const closeThreat=mon.state==='HUNT'&&threat>.42;
   const running=!!local.running;
-  audio.loop('wind','wind',{gain:terminal?0:exterior?.22:.045,basement});
-  audio.loop('hum','hum',{gain:terminal?0:exterior?.21:.055,basement});
-  audio.loop('room','room',{gain:terminal?0:basement?.16:inside?.11:0,basement});
-  audio.loop('breath','breath',{gain:!terminal&&running&&local.state==='FREE'?.20:0,basement});
-  audio.loop('monster','monsterBreath',{...monsterOpt,gain:terminal||mon.state==='DESPAWNED'?0:monsterOpt.gain});
+  // Silence is the default indoors. No permanent noise beds or breathing loops.
+  audio.loop('hum','hum',{gain:!terminal&&exterior?.055:0,basement});
+  if(!terminal&&running&&local.state==='FREE'&&now>=nextBreath){
+   audio.play('breath',{gain:.09,basement});nextBreath=now+4600;
+  }
+  if(!terminal&&closeThreat&&now>=nextMonsterBreath){
+   audio.play('monsterBreath',{...monsterOpt,gain:monsterOpt.gain*.6});nextMonsterBreath=now+5500;
+  }
   const ritual=s.ritual.state==='ACTIVE'&&!terminal;
   const ritualOpt=spatial({x:108,z:11,location:'BASEMENT'},.55);
   audio.loop('chant','chant',{...ritualOpt,gain:ritual?ritualOpt.gain:0});
   audio.loop('ritual','ritual',{...ritualOpt,gain:ritual?ritualOpt.gain*(.4+.6*clamp(s.ritual.progress/(s.ritual.duration||10))):0});
-  if(!terminal&&threat>.20&&now>=nextHeart){audio.play('heart',{gain:.18+threat*.36,basement});nextHeart=now+1050-threat*520}
-  if(!terminal&&now>=nextAmbient){const name=basement?'drip':exterior?'whisper':'creak';audio.play(name,{gain:basement?.16:.10,pan:(Math.random()-.5)*1.4,basement});nextAmbient=now+5000+Math.random()*9000}
+  if(!terminal&&closeThreat&&now>=nextHeart){audio.play('heart',{gain:.12+threat*.18,basement});nextHeart=now+1150-threat*450}
+  if(!nextAmbient)nextAmbient=now+12000;
+  if(!terminal&&now>=nextAmbient){const name=basement?'drip':exterior?'wind':'creak';audio.play(name,{gain:basement?.065:.045,pan:(Math.random()-.5)*1.4,basement});nextAmbient=now+18000+Math.random()*17000}
  }
- return {ingest,update,reset(){prior=null;steps.clear();queue=[];nextAmbient=nextHeart=0}};
+ return {ingest,update,reset(){prior=null;steps.clear();queue=[];nextAmbient=nextHeart=nextBreath=nextMonsterBreath=0}};
 }
