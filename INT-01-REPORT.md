@@ -35,7 +35,7 @@
 | Browser solo/coop gameplay and floor transition | Not executed visually in this environment |
 | Browser FPS benchmark | Not executed; no controlled baseline and integration measurements saved |
 
-The first standalone `npm run test:integration` attempt returned `ECONNREFUSED` because the integration test requires a server on port 3000. It passed after starting the built Docker image and rerunning against that server.
+The first standalone `npm run test:integration` attempt returned `ECONNREFUSED` because the integration test requires a server on port 3000. It passed after starting the built Docker image and rerunning against that server. A later module parse check found duplicate `previousRenderTime` and `updateVisuals` declarations in `public/client.js`; the obsolete renderer copy was removed so the module can load and register the Play button handler. The ES-module syntax check and 41-test suite pass after this repair. The Compose game-server was rebuilt/recreated and reports healthy; `/health` returns `ok: true`.
 
 ## Performance comparison
 
@@ -62,4 +62,4 @@ Integration is not declared fully accepted until browser Solo/Coop/floor-transit
 
 ## Pull Request
 
-Integration branch was pushed: `https://github.com/matveevtimur09012013-alt/Loder/tree/integration/WP-01-04`. Draft PR creation remains pending; the GitHub CLI is unavailable and anonymous API access cannot create a PR. Create Draft PR from `integration/WP-01-04` into `master` after refreshing this report with the PR URL.
+Integration branch: `https://github.com/matveevtimur09012013-alt/Loder/tree/integration/WP-01-04`. Draft PR #6 is open into `master`: https://github.com/matveevtimur09012013-alt/Loder/pull/6. It remains unmerged pending browser gameplay checks and comparable FPS results.
