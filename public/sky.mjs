@@ -3,9 +3,13 @@
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
 export const VORTEX_AXIS=Object.freeze([.36,.79,-.4962862078].map(v=>v/Math.hypot(.36,.79,-.4962862078)));
-export const VORTEX_RADIUS=.205;
+export const GOLDEN_RATIO=(1+Math.sqrt(5))/2;
+export const GOLDEN_SPIRAL_B=Math.log(GOLDEN_RATIO)/(Math.PI/2);
+// Geodesic distance from the tilted axis to the opposite horizon.
+export const VORTEX_RADIUS=Math.acos(-Math.hypot(VORTEX_AXIS[0],VORTEX_AXIS[2]));
+export const goldenSpiralRadius=(initial,angle)=>initial*Math.exp(GOLDEN_SPIRAL_B*angle);
 export const SKY_PROFILES=Object.freeze({low:3,medium:4,high:5});
-export function vortexInfluence(radius){return 1-smooth(.035,VORTEX_RADIUS,radius)}
+export function vortexInfluence(radius){return 1-.82*smooth(.12,VORTEX_RADIUS,radius)}
 export function generateCloudNoise(size=32){
  if(!Number.isInteger(size)||size<4||size>64||(size&(size-1)))throw Error('Cloud noise size must be a power of two between 4 and 64');
  const data=new Uint8Array(size**3);let state=913117;
@@ -27,6 +31,7 @@ precision highp sampler3D;
 uniform sampler3D uNoise;
 uniform float uTime;
 uniform vec3 uAxis;
+uniform float uGoldenB;
 in vec3 vDirection;
 out vec4 skyFragment;
 float n3(vec3 p){
@@ -47,16 +52,52 @@ float density(vec3 p){
  float warp=n3(p*.47+vec3(4.3,18.1,9.2))-.5;
  return smoothstep(.35,.71,fbm(p+vec3(warp,-warp*.65,warp*.8)*1.9));
 }
+// Sparse, jittered stars in direction-space cube faces. Fade the face edges
+// to avoid discontinuities; derivative-aware point sizes avoid pixel shimmer.
+float starHash(vec2 p){
+ vec3 q=fract(vec3(p.xyx)*.1031);
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+vec3 stars(vec3 d,float t){
+ vec3 a=abs(d);vec2 uv;float face;
+ if(a.x>=a.y&&a.x>=a.z){uv=d.yz/a.x;face=d.x>0.0?1.0:2.0;}
+ else if(a.y>=a.z){uv=d.xz/a.y;face=d.y>0.0?3.0:4.0;}
+ else{uv=d.xy/a.z;face=d.z>0.0?5.0:6.0;}
+ vec2 grid=uv*100.0,cell=floor(grid),seed=cell+vec2(face*211.0,face*137.0);
+ float h=starHash(seed);
+ vec2 center=.22+.56*vec2(starHash(seed+17.3),starHash(seed+49.1));
+ vec2 q=fract(grid)-center;
+ float dist=length(q);
+ float width=clamp(length(fwidth(grid))*.55,.025,.14);
+ float size=mix(.035,.105,pow(starHash(seed+83.0),7.0));
+ float point=(1.0-smoothstep(size,size+width,dist))*step(.91,h);
+ float halo=(1.0-smoothstep(size,.22,dist))*step(.993,h)*.28;
+ float edge=1.0-smoothstep(.96,1.0,max(abs(uv.x),abs(uv.y)));
+ float twinkle=.91+.09*sin(t*.65+starHash(seed+5.3)*6.2831853);
+ return mix(vec3(.70,.78,1.0),vec3(1.0,.78,.95),starHash(seed+9.2))*(point*.82+halo)*edge*twinkle;
+}
 void main(){
  vec3 d=normalize(vDirection);
  float elevation=d.y;
  float horizon=1.0-smoothstep(.025,.42,elevation);
- vec3 base=mix(vec3(.045,.033,.075),vec3(.115,.083,.145),horizon);
- // Local angular warp around a distant axis. Outside the radius, direction is unchanged.
+ vec3 base=mix(vec3(.070,.043,.115),vec3(.15,.105,.19),horizon);
+ // Golden logarithmic spiral: r grows by phi every quarter-turn.
+ // Use angular distance on the sphere; only modulate the clouds' light,
+ // avoiding aggressive texture stretching over the entire sky.
  float radius=acos(clamp(dot(d,uAxis),-1.0,1.0));
- float vortex=1.0-smoothstep(.035,.205,radius);
- float localNoise=n3(d*42.0+vec3(9.0,2.0,18.0));
- float spin=vortex*(1.45+.22*(localNoise-.5));
+ vec3 tangent=normalize(cross(vec3(0.0,1.0,0.0),uAxis));
+ vec3 bitangent=cross(uAxis,tangent);
+ vec2 plane=vec2(dot(d,tangent),dot(d,bitangent));
+ float theta=atan(plane.y,plane.x+1e-6);
+ float spiralPhase=theta-log(max(radius,.018)/.085)/uGoldenB+uTime*.012;
+ float localNoise=n3(d*24.0+vec3(9.0,2.0,18.0));
+ float turbulence=n3(d*8.0+vec3(3.0,12.0,5.0));
+ float wave=cos(spiralPhase+(turbulence-.5)*.75+(localNoise-.5)*.22);
+ float arm=smoothstep(-.28,.93,wave);
+ float companionArm=smoothstep(.12,.97,-wave)*.28;
+ float vortex=1.0-.82*smoothstep(.12,2.23,radius);
+ float spin=(.20+.35*vortex)*sin(radius*1.4)*smoothstep(.04,.24,radius);
  vec3 pdir=d*cos(spin)+cross(uAxis,d)*sin(spin)+uAxis*dot(uAxis,d)*(1.0-cos(spin));
  float t=uTime;
  // Broad distant storm banks, and smaller cloud masses travelling independently.
@@ -69,20 +110,27 @@ void main(){
  float farLit=clamp(.48+(farCloud-density(farP+light*.55))*1.7,0.0,1.0);
  float nearLit=clamp(.45+(nearCloud-density(nearP+light*.42))*2.0,0.0,1.0);
  float filaments=n3(nearP*5.7+vec3(12.0,6.0,4.0));
- float eye=smoothstep(.014,.053,radius);
- float rimDistance=(radius-.083)/.043;
- float brokenRim=exp(-rimDistance*rimDistance)*vortex*eye;
- // The anomaly lights irregular cloud edges, not a perfect painted ring.
- float rim=brokenRim*smoothstep(.30,.78,farCloud*.48+nearCloud*.38+filaments*.14);
- vec3 farTint=mix(vec3(.09,.045,.135),vec3(.39,.21,.47),farLit);
- vec3 nearTint=mix(vec3(.055,.032,.095),vec3(.45,.24,.53),nearLit);
+ float eye=smoothstep(.012,.048,radius);
  float visibleSky=smoothstep(-.035,.23,elevation);
+ float mass=farCloud*.48+nearCloud*.38+filaments*.14;
+ float structure=smoothstep(.18,.72,mass);
+ float spiralGlow=(arm+companionArm)*(.35+.65*vortex)*eye*visibleSky;
+ vec3 farTint=mix(vec3(.11,.055,.17),vec3(.53,.24,.66),farLit);
+ vec3 nearTint=mix(vec3(.075,.037,.13),vec3(.63,.29,.73),nearLit);
+ // Stars remain behind the clouds, with soft luminous gaps.
+ float transmittance=(1.0-farCloud*.89)*(1.0-nearCloud*.92);
+ vec3 starLight=stars(d,t)*visibleSky*transmittance;
  vec3 color=mix(base,farTint,farCloud*.90*visibleSky);
  color=mix(color,nearTint,nearCloud*.76*visibleSky);
- color+=vec3(.32,.10,.39)*rim*1.7;
- color+=vec3(.10,.055,.14)*pow(farLit,3.0)*farCloud*(1.0-nearCloud)*visibleSky;
- color=mix(color,vec3(.045,.028,.075),(1.0-eye)*vortex*.90);
- color=mix(color,vec3(.095,.068,.12),horizon*.45);
+ color+=starLight;
+ float edgeLight=pow(farLit,2.0)*farCloud*(1.0-nearCloud)+pow(nearLit,3.0)*nearCloud*.62;
+ color+=vec3(.29,.11,.39)*edgeLight*visibleSky;
+ color+=mix(vec3(.26,.055,.37),vec3(.54,.22,.58),farLit)*spiralGlow*structure*.78;
+ color+=vec3(.11,.04,.15)*spiralGlow*(.35+.65*localNoise);
+ color=mix(color,vec3(.035,.021,.065),(1.0-eye)*.92);
+ color=mix(color,vec3(.12,.08,.17),horizon*.38);
+ // Soft highlight shoulder preserves texture in luminous regions.
+ color=color/(1.0+max(vec3(0.0),color-vec3(.68))*.7);
  skyFragment=vec4(clamp(color,0.0,1.0),1.0);
 }
 `;
@@ -94,7 +142,7 @@ export function createOtherworldSky(THREE,profile='medium'){
  noise.unpackAlignment=1;noise.needsUpdate=true;noise.name='cloud-noise-volume';
  const material=new THREE.ShaderMaterial({
   glslVersion:THREE.GLSL3,defines:{CLOUD_OCTAVES:SKY_PROFILES[profile]||SKY_PROFILES.medium},
-  uniforms:{uNoise:{value:noise},uTime:{value:0},uAxis:{value:new THREE.Vector3(...VORTEX_AXIS)}},
+  uniforms:{uNoise:{value:noise},uTime:{value:0},uAxis:{value:new THREE.Vector3(...VORTEX_AXIS)},uGoldenB:{value:GOLDEN_SPIRAL_B}},
   vertexShader:SKY_VERTEX,fragmentShader:SKY_FRAGMENT,
   side:THREE.BackSide,depthWrite:false,depthTest:true,fog:false,toneMapped:false
  });

@@ -1,16 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateCloudNoise,vortexInfluence,VORTEX_AXIS,VORTEX_RADIUS,SKY_PROFILES,SKY_VERTEX,SKY_FRAGMENT,updateOtherworldSky,skyBlend} from '../public/sky.mjs';
+import {generateCloudNoise,vortexInfluence,VORTEX_AXIS,VORTEX_RADIUS,GOLDEN_RATIO,GOLDEN_SPIRAL_B,goldenSpiralRadius,SKY_PROFILES,SKY_VERTEX,SKY_FRAGMENT,updateOtherworldSky,skyBlend} from '../public/sky.mjs';
 test('3D noise volume is deterministic and contains a broad tonal range',()=>{
  const a=generateCloudNoise(),b=generateCloudNoise();
  assert.deepEqual(a,b);assert.equal(a.length,32**3);
  assert.ok(new Set(a).size>240);assert.throws(()=>generateCloudNoise(31));
 });
-test('vortex is distant and strictly local, occupying less than 3 percent of the upper hemisphere',()=>{
- assert.equal(vortexInfluence(0),1);assert.equal(vortexInfluence(VORTEX_RADIUS),0);
- assert.equal(vortexInfluence(Math.PI/2),0);assert.ok(vortexInfluence(.12)>0&&vortexInfluence(.12)<1);
- assert.ok(1-Math.cos(VORTEX_RADIUS)<.03);
- assert.ok(Math.abs(Math.hypot(...VORTEX_AXIS)-1)<1e-9);
+test('golden spiral expands by phi each quarter turn and influences the entire upper sky',()=>{
+ assert.ok(Math.abs(goldenSpiralRadius(1,Math.PI/2)-GOLDEN_RATIO)<1e-9);
+ assert.ok(Math.abs(goldenSpiralRadius(1,Math.PI)-GOLDEN_RATIO**2)<1e-9);
+ assert.ok(Math.abs(GOLDEN_SPIRAL_B-.30635)<.0001);
+ assert.equal(vortexInfluence(0),1);assert.ok(vortexInfluence(Math.PI/2)>.18);
+ assert.ok(VORTEX_RADIUS>Math.PI/2);assert.ok(Math.abs(Math.hypot(...VORTEX_AXIS)-1)<1e-9);
+ assert.ok(SKY_FRAGMENT.includes('uGoldenB')&&SKY_FRAGMENT.includes('log(max(radius'));
+});
+test('star field is directional, anti-aliased and attenuated by both cloud layers',()=>{
+ assert.ok(SKY_FRAGMENT.includes('stars(d,t)'));
+ assert.ok(SKY_FRAGMENT.includes('fwidth(grid)'));
+ assert.ok(SKY_FRAGMENT.includes('(1.0-farCloud*.89)*(1.0-nearCloud*.92)'));
+ assert.ok(SKY_FRAGMENT.includes('starLight'));
 });
 test('shader uses 3D direction and far depth rather than panorama UV coordinates',()=>{
  assert.ok(SKY_VERTEX.includes('clip.xyww'));assert.ok(SKY_FRAGMENT.includes('sampler3D'));
