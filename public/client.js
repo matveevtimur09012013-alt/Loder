@@ -7,7 +7,7 @@ import { createMonsterAudio, createReactionTracker } from './monster-audio.mjs';
 import { createMouseLook } from './mouse-look.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { createShortcutLock } from './shortcut-lock.mjs';
-import { createOtherworldSky, skyBlend } from './sky.mjs';
+import { createOtherworldSky, updateOtherworldSky, skyBlend } from './sky.mjs';
 
 const canvas=document.querySelector('#world');
 const renderOptions=new URLSearchParams(location.search),qualityProfiles={low:{antialias:false,shadow:512,shadowInterval:200},medium:{antialias:false,shadow:1024,shadowInterval:100},high:{antialias:true,shadow:2048,shadowInterval:50}},graphicsProfile=qualityProfiles[renderOptions.get('graphics')]||qualityProfiles.medium,shadowMapSize=Math.max(256,Math.min(4096,Number(renderOptions.get('shadow'))||graphicsProfile.shadow)),renderer=new THREE.WebGLRenderer({canvas,antialias:renderOptions.has('aa')?renderOptions.get('aa')==='1':graphicsProfile.antialias,powerPreference:'high-performance'});
@@ -271,8 +271,7 @@ function updateVisuals(now,dt){
  else cameraTarget.set(localPose.x,localPose.y+eyeHeight,localPose.z);
  camera.position.copy(cameraTarget);localSnapPending=false;
  camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);
- const skyZone=floorOf(local);otherworldSky.visible=skyZone!=='BASEMENT';
- if(otherworldSky.visible){otherworldSky.position.copy(camera.position);otherworldSky.rotation.y=now*.0000015;}
+ const skyZone=floorOf(local);updateOtherworldSky(otherworldSky,camera,now*.001,skyZone);
  exteriorTint+=(skyBlend(localPose.x,localPose.z,skyZone)-exteriorTint)*(1-Math.exp(-4*dt));
  hemi.color.copy(skyIndoorHemi).lerp(skyOutdoorHemi,exteriorTint);moon.color.copy(skyIndoorMoon).lerp(skyOutdoorMoon,exteriorTint);
  hemi.intensity=skyZone==='BASEMENT'?.61:.85+exteriorTint*.14;

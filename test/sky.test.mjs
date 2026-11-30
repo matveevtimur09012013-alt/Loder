@@ -1,27 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateSkyPanorama,skyColor,skyBlend,vortexInfluence,VORTEX_AXIS} from '../public/sky.mjs';
-test('sky panorama is deterministic, opaque and horizontally seamless',()=>{
- const a=generateSkyPanorama(64,32),b=generateSkyPanorama(64,32);
- assert.deepEqual(a,b);assert.equal(a.length,64*32*4);
- for(let y=0;y<32;y++){assert.deepEqual(a.slice(y*256,y*256+4),a.slice(y*256+252,y*256+256))}
- assert.ok(a.every((v,i)=>i%4!==3||v===255));
+import {generateCloudNoise,vortexInfluence,VORTEX_AXIS,VORTEX_RADIUS,SKY_PROFILES,SKY_VERTEX,SKY_FRAGMENT,updateOtherworldSky,skyBlend} from '../public/sky.mjs';
+test('3D noise volume is deterministic and contains a broad tonal range',()=>{
+ const a=generateCloudNoise(),b=generateCloudNoise();
+ assert.deepEqual(a,b);assert.equal(a.length,32**3);
+ assert.ok(new Set(a).size>240);assert.throws(()=>generateCloudNoise(31));
 });
-test('sky has a violet palette, dark vortex core and luminous cloud variation',()=>{
- const a=generateSkyPanorama(128,64);let min=255,max=0,violet=0;
- for(let i=0;i<a.length;i+=4){min=Math.min(min,a[i+2]);max=Math.max(max,a[i+2]);if(a[i+2]>a[i+1]&&a[i]>a[i+1])violet++}
- assert.ok(max-min>75);assert.ok(violet>128*64*.95);
- const core=skyColor(...VORTEX_AXIS);assert.ok(core[2]<60);
+test('vortex is distant and strictly local, occupying less than 3 percent of the upper hemisphere',()=>{
+ assert.equal(vortexInfluence(0),1);assert.equal(vortexInfluence(VORTEX_RADIUS),0);
+ assert.equal(vortexInfluence(Math.PI/2),0);assert.ok(vortexInfluence(.12)>0&&vortexInfluence(.12)<1);
+ assert.ok(1-Math.cos(VORTEX_RADIUS)<.03);
+ assert.ok(Math.abs(Math.hypot(...VORTEX_AXIS)-1)<1e-9);
 });
-test('sky lighting does not affect the basement, stairs or building interior',()=>{
+test('shader uses 3D direction and far depth rather than panorama UV coordinates',()=>{
+ assert.ok(SKY_VERTEX.includes('clip.xyww'));assert.ok(SKY_FRAGMENT.includes('sampler3D'));
+ assert.ok(SKY_FRAGMENT.includes('normalize(vDirection)'));assert.ok(!SKY_FRAGMENT.includes('vUv'));
+ assert.ok(SKY_FRAGMENT.includes('farCloud')&&SKY_FRAGMENT.includes('nearCloud'));
+ assert.ok(SKY_PROFILES.low<SKY_PROFILES.medium&&SKY_PROFILES.medium<SKY_PROFILES.high);
+});
+test('sky follows camera position but never its rotation, and is hidden underground',()=>{
+ const p={x:4,y:1,z:7};const dome={visible:true,position:{copy(v){this.value=v}},material:{uniforms:{uTime:{value:0}}}};
+ updateOtherworldSky(dome,{position:p},12,'GROUND');assert.equal(dome.position.value,p);assert.equal(dome.material.uniforms.uTime.value,12);
+ updateOtherworldSky(dome,{position:p},13,'BASEMENT');assert.equal(dome.visible,false);
+});
+test('strong exterior tint does not leak into the basement or building interior',()=>{
  assert.equal(skyBlend(15,12,'GROUND'),0);assert.equal(skyBlend(4,3,'GROUND'),1);
  assert.equal(skyBlend(4,3,'BASEMENT'),0);assert.equal(skyBlend(29,7,'STAIRS'),0);
  assert.ok(skyBlend(7.3,12,'GROUND')>0&&skyBlend(7.3,12,'GROUND')<1);
-});
-
-test('vortex is localized to less than eighteen degrees from its center',()=>{
- assert.equal(vortexInfluence(0),1);
- assert.equal(vortexInfluence(.32),0);
- assert.equal(vortexInfluence(Math.PI/2),0);
- assert.ok(vortexInfluence(.22)>0&&vortexInfluence(.22)<1);
 });
