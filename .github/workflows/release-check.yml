@@ -1,7 +1,7 @@
 name: Release candidate checks
 on:
   push:
-    branches: [release/recovery]
+    branches: [release/recovery, Test]
   pull_request:
     branches: [master]
 permissions:

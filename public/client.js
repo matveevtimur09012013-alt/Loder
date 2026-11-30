@@ -3,6 +3,7 @@ import { SnapshotBuffer } from './interpolation.mjs';
 import { createStairwell, visualPosition } from './stairs.js';
 import { applyWorldMaterials, meterUV } from './materials.js';
 import { createActor, animateActor } from './actors.js';
+import { createMouseLook } from './mouse-look.mjs';
 
 const canvas=document.querySelector('#world');
 const renderOptions=new URLSearchParams(location.search),qualityProfiles={low:{antialias:false,shadow:512,shadowInterval:200},medium:{antialias:false,shadow:1024,shadowInterval:100},high:{antialias:true,shadow:2048,shadowInterval:50}},graphicsProfile=qualityProfiles[renderOptions.get('graphics')]||qualityProfiles.medium,shadowMapSize=Math.max(256,Math.min(4096,Number(renderOptions.get('shadow'))||graphicsProfile.shadow)),renderer=new THREE.WebGLRenderer({canvas,antialias:renderOptions.has('aa')?renderOptions.get('aa')==='1':graphicsProfile.antialias,powerPreference:'high-performance'});
@@ -146,7 +147,32 @@ function returnToMenu(newMatch=false){const p=new URLSearchParams(location.searc
 document.querySelector('#return-btn').onclick=()=>returnToMenu(false);document.querySelector('#new-match-btn').onclick=()=>returnToMenu(true);document.querySelector('#leave-btn').onclick=()=>returnToMenu(false);
 document.querySelector('#join-btn').onclick=join;document.querySelector('#room').addEventListener('keydown',e=>{if(e.key==='Enter')join()});const query=new URLSearchParams(location.search);if(query.has('mode'))selectMode(query.get('mode')==='coop'?'coop':'solo');if(query.has('room')){selectMode('coop');document.querySelector('#room').value=query.get('room').toUpperCase();}
 function toast(t){const el=document.querySelector('#feed');el.textContent=t;setTimeout(()=>{if(gameState)renderHud()},2500)}
-canvas.addEventListener('click',()=>{if(gameState&&!locked)canvas.requestPointerLock?.()});document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(!locked){keys={};leftMouse=false}});document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.35,Math.min(1.35,pitch-e.movementY*.0022))});
+const mouseLook=createMouseLook();
+function syncMouseLock(){
+ locked=document.pointerLockElement===canvas;
+ const active=locked&&!document.hidden&&document.hasFocus();
+ mouseLook.setActive(active);
+ if(!active){keys={};leftMouse=false}
+}
+async function acquireMouseLock(){
+ if(!gameState||locked||!canvas.requestPointerLock||['VICTORY','DEFEAT'].includes(gameState.status))return;
+ try{await canvas.requestPointerLock({unadjustedMovement:true})}
+ catch(error){
+  if(error?.name!=='NotSupportedError')return;
+  try{await canvas.requestPointerLock()}catch{/* browser denied pointer lock */}
+ }
+}
+canvas.addEventListener('click',acquireMouseLock);
+document.addEventListener('pointerlockchange',syncMouseLock);
+document.addEventListener('pointerlockerror',syncMouseLock);
+window.addEventListener('focus',syncMouseLock);
+window.addEventListener('blur',()=>{mouseLook.setActive(false);keys={};leftMouse=false});
+document.addEventListener('visibilitychange',syncMouseLock);
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement!==canvas||document.hidden||!document.hasFocus())return;
+ const next=mouseLook.update(yaw,pitch,e.movementX,e.movementY);
+ if(next){yaw=next.yaw;pitch=next.pitch}
+});
 const KEY_MAP={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ArrowUp:'w',ArrowLeft:'a',ArrowDown:'s',ArrowRight:'d',ShiftLeft:'shift',ShiftRight:'shift',ControlLeft:'control',ControlRight:'control',KeyE:'e',KeyQ:'q',KeyG:'g'};window.addEventListener('keydown',e=>{const key=KEY_MAP[e.code]||e.key.toLowerCase();keys[key]=true;if(locked&&(e.code.startsWith('Arrow')||e.code==='Space'))e.preventDefault()});window.addEventListener('keyup',e=>{const key=KEY_MAP[e.code]||e.key.toLowerCase();keys[key]=false});window.addEventListener('blur',()=>{keys={};leftMouse=false});document.querySelector('.crosshair').style.pointerEvents='none';canvas.addEventListener('mousedown',e=>{if(e.button===0)leftMouse=true});window.addEventListener('mouseup',e=>{if(e.button===0)leftMouse=false});window.addEventListener('resize',resize);
 function resize(){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}
 function sendInput(){if(benchmarkMode||!socket||socket.readyState!==1||['VICTORY','DEFEAT'].includes(gameState?.status))return;const hit=getAimTarget(),repair=nearestRepairWindow(),aimWindow=repair?.id||(hit?.kind==='window'?hit.id:undefined);aimInfo=hit?.kind==='window'?`ОКНО ${hit.id.toUpperCase()} · `:'';targetInfo=hit?.kind==='item'?`E · ВЗЯТЬ: ${hit.id}`:repair?`ЛКМ · ЧИНИТЬ ОКНО ${repair.id.toUpperCase()}`:aimInfo?`${aimInfo}ЛКМ · РЕМОНТ`:(gameState?.players.some(p=>p.id!==myId&&p.state==='COCOONED')?`E · СПАСТИ У КОКОНА · ${Math.min(3,Math.floor((gameState.players.find(p=>p.id===myId)?.rescueProgress||0)*10)/10).toFixed(1)}/3 СЕК`:'');setText('#interaction',targetInfo);socket.send(JSON.stringify({type:'input',input:{up:!!keys.w,down:!!keys.s,left:!!keys.a,right:!!keys.d,run:!!keys.shift,crouch:!!keys.control,interact:!!keys.e,tool:leftMouse,drop:!!keys.q,aimItem:hit?.kind==='item'?hit.id:undefined,aimWindow,yaw,pitch}}))}
