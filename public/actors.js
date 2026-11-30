@@ -1,0 +1,58 @@
+// Original lightweight articulated model with a walking cycle and carry pose.
+export function createActor(THREE,mats,monster=false,role='engineer'){
+ const root=new THREE.Group(),rig=new THREE.Group();root.add(rig);
+ const skin=new THREE.MeshStandardMaterial({color:monster?0x827165:0xb3a08b,roughness:.9});
+ const dark=new THREE.MeshStandardMaterial({color:monster?0x302724:0x303739,roughness:.86});
+ const cloth=monster?mats.monster:new THREE.MeshStandardMaterial({color:role==='engineer'?0x8e7353:0x638587,roughness:.9,map:mats.cloth.map});
+ const trim=new THREE.MeshStandardMaterial({color:monster?0x9a8467:0x7b8887,roughness:.65,metalness:.18});
+ const sphereGeo=new THREE.SphereGeometry(1,10,8),boxGeo=new THREE.BoxGeometry(1,1,1);
+ const part=(p,geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;p.add(m);return m};
+ const sph=(p,m,x,y,z,sx,sy,sz)=>part(p,sphereGeo,m,x,y,z,sx,sy,sz);
+ const box=(p,m,x,y,z,sx,sy,sz)=>part(p,boxGeo,m,x,y,z,sx,sy,sz);
+ const taper=(p,m,x,y,z,a,b,h)=>part(p,new THREE.CylinderGeometry(a,b,h,8),m,x,y,z);
+ const hip=monster?1.01:.80,shoulder=monster?1.73:1.33,arms=[],legs=[];
+ const torso=new THREE.Group();torso.position.y=hip;rig.add(torso);
+ const outline=monster?[[.19,0],[.26,.12],[.26,.35],[.35,.58],[.29,.71],[.15,.76]]:[[.17,0],[.22,.10],[.21,.3],[.25,.47],[.19,.54],[.12,.58]];
+ part(torso,new THREE.LatheGeometry(outline.map(([r,h])=>new THREE.Vector2(r,h)),12),cloth,0,0,0,1,1,.7);
+ if(monster){box(torso,dark,0,.23,-.176,.30,.45,.055);for(let i=0;i<7;i++)box(torso,trim,Math.sin(i*2)*.04,.12+i*.075,-.208,.11,.014,.014)}
+ else{box(torso,dark,0,.2,.17,.29,.35,.11);box(torso,trim,0,.12,-.17,.36,.055,.025)}
+ const head=new THREE.Group();head.position.set(0,monster?1.92:1.51,monster?-.10:0);rig.add(head);
+ taper(head,skin,0,-.12,0,.075,.08,.20);
+ sph(head,skin,0,.06,0,monster?.22:.15,monster?.28:.20,monster?.19:.14);
+ if(monster){
+  sph(head,dark,0,-.02,-.145,.17,.13,.052);head.rotation.z=.13;
+  for(const side of [-1,1]){sph(head,dark,side*.085,.12,-.155,.067,.058,.042);sph(head,mats.red,side*.085,.12,-.184,.027,.016,.016)}
+  for(let i=0;i<5;i++)box(head,trim,(i-2)*.04,-.018,-.193,.015,.074,.012);
+ }else{sph(head,dark,0,.17,.006,.17,.09,.155);box(head,dark,0,.14,-.13,.29,.035,.12);for(const side of [-1,1])sph(head,dark,side*.054,.07,-.132,.018,.012,.01)}
+ for(const side of [-1,1]){
+  const arm=new THREE.Group();arm.position.set(side*(monster?.35:.25),shoulder,0);rig.add(arm);
+  const upper=monster?.45:.28,lower=monster?.46:.29;
+  sph(arm,cloth,0,-.025,0,monster?.14:.105,.13,.13);
+  taper(arm,cloth,0,-upper/2,0,monster?.13:.095,.077,upper);
+  const elbow=new THREE.Group();elbow.position.y=-upper;arm.add(elbow);
+  sph(elbow,dark,0,0,0,.079,.08,.08);taper(elbow,monster?skin:cloth,0,-lower/2,0,.08,.06,lower);
+  sph(elbow,skin,0,-lower-.04,0,monster?.11:.064,monster?.12:.08,.07);
+  if(monster)for(let i=0;i<3;i++)taper(elbow,skin,(i-1)*.043,-lower-.14,-.025,.025,.012,.14);
+  arms.push({arm,elbow,side});
+  const leg=new THREE.Group();leg.position.set(side*(monster?.14:.115),hip,0);rig.add(leg);
+  const thigh=monster?.48:.38,shin=monster?.44:.34;
+  taper(leg,cloth,0,-thigh/2,0,monster?.15:.12,.09,thigh);
+  const knee=new THREE.Group();knee.position.y=-thigh;leg.add(knee);
+  taper(knee,dark,0,-shin/2,0,.09,.072,shin);box(knee,dark,0,-shin+.015,-.06,monster?.21:.17,.13,monster?.31:.25);
+  legs.push({leg,knee,side});
+ }
+ const socket=new THREE.Object3D();socket.name='carry_socket';socket.position.set(.42,1.24,.25);rig.add(socket);
+ root.userData.actor={rig,head,arms,legs,socket,phase:0,last:null,state:'',age:0,monster};return root;
+}
+export function animateActor(actor,pose,dt){
+ const a=actor.userData.actor;if(!a)return;
+ const dist=a.last?Math.hypot(pose.x-a.last.x,pose.z-a.last.z):0,speed=dt>0&&dist<.8?Math.min(5,dist/dt):0;
+ a.last={x:pose.x,z:pose.z};if(a.state!==pose.state){a.state=pose.state;a.age=0}else a.age+=dt;
+ const mix=1-Math.exp(-12*dt),carry=pose.state==='CARRY_TO_COCOON',amount=speed>.12?Math.min(.85,speed*.22):0;
+ a.phase=(a.phase+dist*(a.monster?7:9))%(Math.PI*2);
+ a.rig.scale.y+=((!a.monster&&pose.crouching?.76:1)-a.rig.scale.y)*mix;
+ a.rig.position.y+=(Math.abs(Math.sin(a.phase))*amount*.04-a.rig.position.y)*mix;
+ for(const {leg,knee,side} of a.legs){const swing=Math.sin(a.phase)*side*amount;leg.rotation.x+=(swing-leg.rotation.x)*mix;knee.rotation.x+=(Math.max(0,-swing)*.75-knee.rotation.x)*mix}
+ for(const {arm,elbow,side} of a.arms){const target=carry?(a.age<.32?-1.35:-.78):-Math.sin(a.phase)*side*amount;arm.rotation.x+=(target-arm.rotation.x)*mix;arm.rotation.z+=(side*(a.monster?.12:.06)-arm.rotation.z)*mix;elbow.rotation.x+=((carry?-1.1:-.1)-elbow.rotation.x)*mix}
+ if(a.monster)a.head.rotation.x+=((carry?-.12:.13)-a.head.rotation.x)*mix;
+}
