@@ -7,16 +7,19 @@ import { createMonsterAudio, createReactionTracker } from './monster-audio.mjs';
 import { createMouseLook } from './mouse-look.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { createShortcutLock } from './shortcut-lock.mjs';
+import { createOtherworldSky, skyBlend } from './sky.mjs';
 
 const canvas=document.querySelector('#world');
 const renderOptions=new URLSearchParams(location.search),qualityProfiles={low:{antialias:false,shadow:512,shadowInterval:200},medium:{antialias:false,shadow:1024,shadowInterval:100},high:{antialias:true,shadow:2048,shadowInterval:50}},graphicsProfile=qualityProfiles[renderOptions.get('graphics')]||qualityProfiles.medium,shadowMapSize=Math.max(256,Math.min(4096,Number(renderOptions.get('shadow'))||graphicsProfile.shadow)),renderer=new THREE.WebGLRenderer({canvas,antialias:renderOptions.has('aa')?renderOptions.get('aa')==='1':graphicsProfile.antialias,powerPreference:'high-performance'});
 renderer.setPixelRatio(1);renderer.shadowMap.enabled=renderOptions.get('shadows')!=='0';renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x111919);scene.fog=new THREE.FogExp2(0x111919,.023);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x170d21);scene.fog=new THREE.FogExp2(0x21152b,.023);
+const otherworldSky=createOtherworldSky(THREE,renderOptions.get('graphics')||'medium');scene.add(otherworldSky);
 const camera=new THREE.PerspectiveCamera(74,1,.08,100);camera.rotation.order='YXZ';
 const hemi=new THREE.HemisphereLight(0xa0b2b7,0x3b423a,.85);scene.add(hemi);
 const moon=new THREE.DirectionalLight(0xa7b8c1,1.65);moon.position.set(-12,24,5);moon.castShadow=true;moon.shadow.mapSize.set(shadowMapSize,shadowMapSize);moon.shadow.camera.left=-50;moon.shadow.camera.right=50;moon.shadow.camera.top=50;moon.shadow.camera.bottom=-50;scene.add(moon);
 const flashlight=new THREE.SpotLight(0xe3ebec,80,23,Math.PI/5.5,.82,1.45);flashlight.castShadow=true;flashlight.shadow.mapSize.set(Math.min(shadowMapSize,1024),Math.min(shadowMapSize,1024));scene.add(flashlight);scene.add(flashlight.target);
 const indoorLight=new THREE.PointLight(0xc4d5bd,19,13,2);indoorLight.position.set(25,2.7,10);scene.add(indoorLight);
+const skyIndoorHemi=new THREE.Color(0xa0b2b7),skyOutdoorHemi=new THREE.Color(0xb987ed),skyIndoorMoon=new THREE.Color(0xa7b8c1),skyOutdoorMoon=new THREE.Color(0xc183f4),skyIndoorFog=new THREE.Color(0x151b1c),skyOutdoorFog=new THREE.Color(0x281335),skyBasementFog=new THREE.Color(0x101416);let exteriorTint=0;
 const mats={grass:new THREE.MeshStandardMaterial({color:0x303e34,roughness:1}),ground:new THREE.MeshStandardMaterial({color:0x302d27,roughness:.93}),wall:new THREE.MeshStandardMaterial({color:0x5a5146,roughness:.95}),inner:new THREE.MeshStandardMaterial({color:0x45423a,roughness:.92}),ceiling:new THREE.MeshStandardMaterial({color:0x4c534e,roughness:.96}),plate:new THREE.MeshStandardMaterial({color:0x515952,roughness:.85,metalness:.45}),wood:new THREE.MeshStandardMaterial({color:0x49372a,roughness:.86}),metal:new THREE.MeshStandardMaterial({color:0x444a47,metalness:.65,roughness:.55}),board:new THREE.MeshStandardMaterial({color:0x79583a,roughness:.9}),stone:new THREE.MeshStandardMaterial({color:0x54554d,roughness:.92}),cloth:new THREE.MeshStandardMaterial({color:0x252a27,roughness:.9}),item:new THREE.MeshStandardMaterial({color:0xc4a96e,emissive:0x38230c,roughness:.5}),monster:new THREE.MeshStandardMaterial({color:0x171818,roughness:.6}),red:new THREE.MeshStandardMaterial({color:0xc63024,emissive:0x78120d,emissiveIntensity:2}),goldGlow:new THREE.MeshStandardMaterial({color:0x9b7938,emissive:0xa57925,emissiveIntensity:1.5})};
 applyWorldMaterials(THREE,mats,renderOptions.get('graphics')||'medium',renderer.capabilities.getMaxAnisotropy());
 const zoneA=new THREE.Group(),zoneB=new THREE.Group();scene.add(zoneA,zoneB);zoneB.visible=false;const staticMeshes=new Map([[zoneA,[]],[zoneB,[]]]),ITEM_TYPES=['doll','mirror','candle','book'],raycastHits=[],aimCenter=new THREE.Vector2(0,0),boxGeometries=new Map(),cylinderGeometries=new Map(),bushGeometry=new THREE.IcosahedronGeometry(1,1),bushMaterials=[0x263a2e,0x304333,0x374435].map(color=>new THREE.MeshStandardMaterial({color,roughness:1})),cocoonWireMaterial=new THREE.MeshStandardMaterial({color:0x77766c,metalness:.7,roughness:.38});const keyboard=createKeyboard();let nextShadowRefresh=0;let gameState=null,myId=null,myRole='engineer',gameMode='solo',socket=null,locked=false,yaw=0,pitch=0,keys={},leftMouse=false,lastSend=0,aimInfo='';
@@ -139,7 +142,7 @@ function syncState(s){
  if(localLife!==local.state){if(local.state!=='FREE'){keyboard.clear();keys={};leftMouse=false}localLife=local.state}
  if(zoneA.visible!==showA||zoneB.visible!==showB){
   zoneA.visible=showA;zoneB.visible=showB;scene.fog.density=basement?.027:.020;
-  scene.background.set(basement?0x101416:0x172020);hemi.intensity=basement?.61:.85;
+  scene.background.set(basement?0x101416:0x170d21);hemi.intensity=basement?.61:.85;
   indoorLight.position.set(basement?23:25,basement?-.65:2.7,basement?11:10);nextShadowRefresh=0;
  }
  const visible=e=>onStairs||floorOf(e)==='STAIRS'||floorOf(e)===zone;
@@ -268,6 +271,12 @@ function updateVisuals(now,dt){
  else cameraTarget.set(localPose.x,localPose.y+eyeHeight,localPose.z);
  camera.position.copy(cameraTarget);localSnapPending=false;
  camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);
+ const skyZone=floorOf(local);otherworldSky.visible=skyZone!=='BASEMENT';
+ if(otherworldSky.visible){otherworldSky.position.copy(camera.position);otherworldSky.rotation.y=now*.000012;}
+ exteriorTint+=(skyBlend(localPose.x,localPose.z,skyZone)-exteriorTint)*(1-Math.exp(-4*dt));
+ hemi.color.copy(skyIndoorHemi).lerp(skyOutdoorHemi,exteriorTint);moon.color.copy(skyIndoorMoon).lerp(skyOutdoorMoon,exteriorTint);
+ hemi.intensity=skyZone==='BASEMENT'?.61:.85+exteriorTint*.14;
+ scene.fog.color.copy(skyZone==='BASEMENT'?skyBasementFog:skyIndoorFog).lerp(skyOutdoorFog,skyZone==='BASEMENT'?0:exteriorTint);
  if(pendingMonsterReaction&&now>pendingMonsterReaction)pendingMonsterReaction=0;
  if(!benchmarkMode&&now>=previewUntil&&(pendingMonsterReaction||monsterAudio.active)){
   audioPosition.set(monster.x,monster.y+1.9,monster.z);camera.worldToLocal(audioPosition);
