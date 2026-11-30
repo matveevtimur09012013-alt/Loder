@@ -1,0 +1,37 @@
+name: Release candidate checks
+on:
+  push:
+    branches: [release/recovery]
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Unit and HTTP tests
+        run: npm test && npm run test:server
+      - name: Start Docker stack
+        run: docker compose up --build -d --wait
+      - name: WebSocket integration
+        env:
+          GAME_WS: ws://127.0.0.1:3001/ws
+        run: npm run test:integration
+      - name: Browser smoke benchmark (headless, not GPU acceptance)
+        env:
+          GAME_URL: http://127.0.0.1:3001/?mode=solo&graphics=medium&debug=1&benchmark=1
+          BENCH_WARMUP_MS: 1000
+          BENCH_DURATION_MS: 3000
+          BROWSER_MODE: headless
+        run: npm run benchmark
+      - name: Clean up
+        if: always()
+        run: docker compose down
