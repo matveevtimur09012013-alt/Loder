@@ -28,3 +28,11 @@ test('a despawned monster stays despawned during simulation',()=>{
  const g=createGame('MON001','solo');applyInput(g,'a','engineer',{});g.monster.state='DESPAWNED';
  for(let i=0;i<10;i++)tick(g,.05);assert.equal(g.monster.state,'DESPAWNED');
 });
+
+test('companion collects a reachable item without getting stuck with a full inventory',()=>{
+ const g=createGame('BOT002','solo');applyInput(g,'human','engineer',{});
+ g.monster.state='DESPAWNED';const bot=g.players[1];
+ g.items.forEach((item,i)=>{item.state=i===0?'ground':'placed';if(i===0){item.x=15;item.z=12;item.y=.98}});
+ for(let i=0;i<180;i++)tick(g,.05);
+ assert.ok(g.items[0].state!=='ground','companion must collect reachable item');
+});

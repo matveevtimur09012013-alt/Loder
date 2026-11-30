@@ -27,8 +27,10 @@ function buildWorldA(){
   // Shaft through both overlapping ground-floor surfaces, aligned with the stair flight.
   floor(zoneA,11.5,15,23,30,mats.grass);floor(zoneA,35,15,10,30,mats.grass);
   floor(zoneA,26.5,2.5,7,5,mats.grass);floor(zoneA,26.5,19.5,7,21,mats.grass);
+  floor(zoneA,26.5,5.45,7,.9,mats.grass);floor(zoneA,26.5,8.55,7,.9,mats.grass);
   floor(zoneA,15.5,15,15,18,mats.ground,-.1);floor(zoneA,31,15,2,18,mats.ground,-.1);
   floor(zoneA,26.5,16.5,7,15,mats.ground,-.1);
+  floor(zoneA,26.5,8.55,7,.9,mats.ground,-.1);
   // Solid perimeter fence and corner posts.
   box(zoneA,20,1.5,0,40,.9,.35,mats.wood);box(zoneA,20,1.5,30,40,.9,.35,mats.wood);box(zoneA,0,1.5,15,.35,.9,30,mats.wood);box(zoneA,40,1.5,15,.35,.9,30,mats.wood);
   for(let x=0;x<=40;x+=4){box(zoneA,x,1.5,0,.18,3,.18,mats.wood);box(zoneA,x,1.5,30,.18,3,.18,mats.wood)}for(let z=0;z<=30;z+=4){box(zoneA,0,1.5,z,.18,3,.18,mats.wood);box(zoneA,40,1.5,z,.18,3,.18,mats.wood)}

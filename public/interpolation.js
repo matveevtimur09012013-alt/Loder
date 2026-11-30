@@ -39,7 +39,7 @@ class SnapshotBuffer {
     const to = this.samples[right];
     const amount = (timestamp - from.timestamp) / Math.max(1, to.timestamp - from.timestamp);
     const result = { ...to };
-    for (const key of ['x', 'y', 'z']) {
+    for (const key of ['x', 'y', 'z', 'stairsZ']) {
       if (Number.isFinite(from[key]) && Number.isFinite(to[key])) result[key] = from[key] + (to[key] - from[key]) * amount;
     }
     if (Number.isFinite(from.yaw) && Number.isFinite(to.yaw)) result.yaw = interpolateAngle(from.yaw, to.yaw, amount);
