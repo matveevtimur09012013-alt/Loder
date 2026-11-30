@@ -36,3 +36,10 @@ test('companion collects a reachable item without getting stuck with a full inve
  for(let i=0;i<180;i++)tick(g,.05);
  assert.ok(g.items[0].state!=='ground','companion must collect reachable item');
 });
+
+test('companion can carry all four items through both stair directions and finish the ritual',()=>{
+ const g=createGame('BOT003','solo');applyInput(g,'human','engineer',{});g.monster.state='DESPAWNED';
+ const locations=[[11,9],[15,12],[21,18],[29,20]];g.items.forEach((item,i)=>{[item.x,item.z]=locations[i]});
+ for(let i=0;i<4400&&g.status!=='VICTORY';i++)tick(g,.05);
+ assert.equal(g.ritual.slots.length,4);assert.equal(g.status,'VICTORY');
+});
