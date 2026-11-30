@@ -53,7 +53,7 @@ test('public game state exposes location separately from life state', () => {
   assert.equal(view.players[0].location, STAIRS);
   assert.equal(view.players[0].state, 'FREE');
   assert.equal(view.players[0].stairsProgress, player.stairsProgress);
-  assert.deepEqual(publicLocation(player), { location: STAIRS, stairsProgress: player.stairsProgress });
+  assert.deepEqual(publicLocation(player), { location: STAIRS, stairsProgress: player.stairsProgress, stairsZ: player.stairsZ });
 });
 
 test('reaching a landing cannot immediately retrigger the transition', () => {
@@ -64,15 +64,15 @@ test('reaching a landing cannot immediately retrigger the transition', () => {
   game.monster.state = 'DESPAWNED';
   player.x = 29;
   player.z = 7;
-  player.yaw = 0;
-  applyInput(game, 'one', 'engineer', { up: true, yaw: 0 });
+  player.yaw = Math.PI / 2;
+  applyInput(game, 'one', 'engineer', { up: true, yaw: Math.PI / 2 });
   tick(game, .05);
   assert.equal(player.location, STAIRS);
   for (let i = 0; i < 45; i++) tick(game, .05);
   assert.equal(player.location, BASEMENT);
   player.x = 109;
   player.z = 7;
-  applyInput(game, 'one', 'engineer', { up: true, yaw: 0 });
+  applyInput(game, 'one', 'engineer', { up: true, yaw: Math.PI / 2 });
   tick(game, .05);
   assert.notEqual(player.location, STAIRS);
 });
@@ -104,10 +104,25 @@ test('player can enter the stairs from the basement and climb upward', () => {
   game.monster.state = 'DESPAWNED';
   player.x = 109;
   player.z = 7;
-  applyInput(game, 'one', 'engineer', { up: true, yaw: 0 });
+  applyInput(game, 'one', 'engineer', { up: true, yaw: -Math.PI / 2 });
   tick(game, .05);
   assert.equal(player.location, STAIRS);
   assert.ok(player.stairsProgress < 1);
   for (let i = 0; i < 45; i++) tick(game, .05);
   assert.equal(player.location, GROUND);
+});
+
+test('stair movement follows view direction and permits bounded lateral movement',()=>{
+ const game=createGame('STAIRS5','coop');applyInput(game,'one','engineer',{});applyInput(game,'two','scout',{});
+ game.monster.state='DESPAWNED';const p=game.players[0];p.x=29;p.z=7;
+ applyInput(game,'one','engineer',{up:true,yaw:0});tick(game,.05);assert.equal(p.location,GROUND);
+ p.x=29;p.z=7;applyInput(game,'one','engineer',{up:true,yaw:Math.PI/2});tick(game,.05);
+ assert.equal(p.location,STAIRS);const first=p.stairsProgress;
+ applyInput(game,'one','engineer',{up:true,yaw:0});for(let i=0;i<8;i++)tick(game,.05);
+ assert.ok(Math.abs(p.stairsProgress-first)<1e-8);assert.ok(p.stairsZ<7&&p.stairsZ>=6.4);
+ applyInput(game,'one','engineer',{up:true,yaw:-Math.PI/2});tick(game,.05);assert.ok(p.location===GROUND||p.stairsProgress<first);
+});
+test('upper stair opening cannot be crossed on the flat ground floor',()=>{
+ const game=createGame('STAIRS6','coop');assert.equal(positionFree(26,7,game),false);
+ assert.equal(positionFree(29,7,game),true);
 });

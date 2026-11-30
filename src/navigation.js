@@ -8,11 +8,11 @@ function zoneFor(point) {
 }
 
 function cellFor(point, bounds) {
-  return { x: Math.round((point.x - bounds.minX - CELL / 2) / CELL), z: Math.round((point.z - bounds.minZ - CELL / 2) / CELL) };
+  return { x: Math.round((point.x - bounds.minX) / CELL), z: Math.round((point.z - bounds.minZ) / CELL) };
 }
 
 function centerOf(cell, bounds) {
-  return { x: bounds.minX + CELL / 2 + cell.x * CELL, z: bounds.minZ + CELL / 2 + cell.z * CELL };
+  return { x: bounds.minX + cell.x * CELL, z: bounds.minZ + cell.z * CELL };
 }
 
 function cellKey(cell) {
@@ -129,7 +129,7 @@ function nextWaypoint(game, entity, target) {
   if (Math.hypot(entity.x - cache.lastX, entity.z - cache.lastZ) < 0.015) cache.stuck++; else cache.stuck = 0;
   cache.lastX = entity.x; cache.lastZ = entity.z;
   if (cache.stuck > 20) { delete entity._navigationCache; return nextWaypoint(game, entity, target); }
-  while (cache.index < cache.path.length - 1 && Math.hypot(entity.x - cache.path[cache.index].x, entity.z - cache.path[cache.index].z) < 0.32) cache.index++;
+  while (cache.index < cache.path.length - 1 && Math.hypot(entity.x - cache.path[cache.index].x, entity.z - cache.path[cache.index].z) < 0.08) cache.index++;
   const waypoint = cache.path[cache.index];
   return { x: waypoint.x, z: waypoint.z };
 }

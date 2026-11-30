@@ -117,7 +117,7 @@ test('ritual reaches victory after full progress', () => {
   g.players[0].x = 108;
   g.players[0].z = 11;
   applyInput(g, 'one', 'engineer', { interact: true });
-  g.ritual.progress = 59.99;
+  g.ritual.progress = 9.99;
   tick(g, 0.05);
   assert.equal(g.status, 'VICTORY');
   assert.equal(g.monster.state, 'DESPAWNED');
@@ -129,4 +129,24 @@ test('public state omits internal server properties', () => {
   assert.equal(view.room, 'ABC123');
   assert.equal('timer' in view, false);
   assert.equal(view.players.length, 2);
+});
+
+test('ritual completes after exactly ten seconds of continuous reading at server tick rate', () => {
+ for (const mode of ['solo','coop']) {
+  const g=createGame('RITUAL10',mode);
+  applyInput(g,'one','engineer',{});
+  if(mode==='coop')applyInput(g,'two','scout',{});
+  g.monster.state='DESPAWNED';
+  g.items.forEach(i=>{i.state='placed'});
+  g.ritual.slots=['doll','mirror','candle','book'];
+  g.ritual.state='READY';
+  const p=g.players[0];p.x=108;p.z=11;p.location='BASEMENT';
+  applyInput(g,'one','engineer',{interact:true});
+  for(let i=0;i<199;i++)tick(g,.05);
+  assert.ok(g.status!=='VICTORY');
+  assert.equal(publicState(g,1).ritual.duration,10);
+  tick(g,.05);
+  assert.equal(g.status,'VICTORY');
+  assert.equal(g.ritual.progress,10);
+ }
 });
