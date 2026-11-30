@@ -25,6 +25,7 @@ export function createReactionTracker(){
 // Use stereo positioning with explicit distance gain instead of relying on HRTF.
 export function createMonsterAudio(Context=globalThis.AudioContext||globalThis.webkitAudioContext,report=()=>{}){
  let ctx=null,buffer=null,source=null,volume=null,pan=null,muted=false,opening=null;
+ const samples=reactionSamples(22050);
  let spatialGain=1,spatialPan=0;
  const ready=()=>ctx?.state==='running'&&!!buffer&&!!volume;
  const status=()=>report(muted?'muted':ready()?'ready':Context?'blocked':'unsupported');
@@ -42,8 +43,8 @@ export function createMonsterAudio(Context=globalThis.AudioContext||globalThis.w
   try{
    if(!ctx||ctx.state==='closed'||!buffer||!volume){
     if(ctx&&ctx.state!=='closed')void ctx.close().catch(()=>{});
-    ctx=new Context();const samples=reactionSamples(ctx.sampleRate);
-    buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.copyToChannel(samples,0);
+    ctx=new Context();
+    buffer=ctx.createBuffer(1,samples.length,22050);buffer.copyToChannel(samples,0);
     volume=ctx.createGain();pan=null;
     if(typeof ctx.createStereoPanner==='function'){
      try{pan=ctx.createStereoPanner();volume.connect(pan);pan.connect(ctx.destination)}

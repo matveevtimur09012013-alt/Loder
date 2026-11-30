@@ -177,7 +177,13 @@ function renderingMode(renderer, webgl) {
     }));
     await send('Page.navigate', { url });
     let hasFixedFixture = false;
-    try {
+    if (new URL(url).searchParams.get('benchmark')==='1') {
+      await waitFor(async()=>{
+        if(pageErrors.length)throw new Error('Game startup errors: '+pageErrors.join('\n'));
+        return evaluate("typeof window.__benchmarkStats==='function'");
+      },{timeoutMs:240000,getDiagnostic:()=> ' Loading or benchmark initialization did not finish.'});
+      hasFixedFixture=true;
+    } else try {
       await Promise.race([ready, delay(5000).then(() => { throw new Error('No local benchmark fixture; using the live game state.'); })]);
       hasFixedFixture = true;
     } catch { /* Historical client: collect live-scene timing only. */ }
@@ -185,6 +191,7 @@ function renderingMode(renderer, webgl) {
     let initial;
     if (hasFixedFixture) initial = await evaluate('window.__benchmarkStats()');
     else {
+      await waitFor(()=>evaluate("document.querySelector('#join-btn')?.disabled===false"),{timeoutMs:240000,getDiagnostic:()=> ' Game resources did not become ready.'});
       await evaluate("if(document.querySelector('#join-btn'))document.querySelector('#join-btn').click();true");
       await waitFor(async () => {
         if (pageErrors.length) throw new Error('Game startup errors: '+pageErrors.join('\n'));

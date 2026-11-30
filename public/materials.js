@@ -101,9 +101,10 @@ function texture(THREE,bytes,size,name,anisotropy,srgb=false){
  if(srgb)tex.colorSpace=THREE.SRGBColorSpace;
  return tex;
 }
-export function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1){
+export async function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1,onProgress=()=>{}){
  const size=profile==='high'?1024:profile==='low'?256:512,aniso=Math.min(profile==='high'?8:4,anisotropy);
- for(const [name,spec] of Object.entries(SPECS)){
+ const entries=Object.entries(SPECS).filter(([name])=>mats[name]);let completed=0;
+ for(const [name,spec] of entries){
   const mat=mats[name];if(!mat)continue;
   const detail=profile!=='low'&&!['earth','cloth'].includes(spec.kind);
   const maps=generateMaterialMaps(name,size,detail);
@@ -116,6 +117,7 @@ export function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1){
    mat.bumpScale=spec.kind==='tile'?.009:spec.kind==='metal'?.003:spec.kind==='plate'?.008:.006;
   }
   mat.needsUpdate=true;
+  await onProgress(++completed,entries.length,name);
  }
 }
 export function meterUV(geometry,ox=0,oy=0,oz=0){
