@@ -71,6 +71,7 @@ export function synthSound(name,seed=317,rate=RATE){
  return out;
 }
 export function prepareSoundBank(){return Object.fromEntries(Object.keys(SOUND_LENGTHS).map((name,i)=>[name,synthSound(name,317+i*991)]))}
+export function validSoundBank(bank){return !!bank&&Object.keys(SOUND_LENGTHS).every(name=>bank[name] instanceof Float32Array&&bank[name].length===Math.floor(SOUND_LENGTHS[name]*RATE))}
 export function acousticGain(distance,blocked=false,otherFloor=false){
  if(!Number.isFinite(distance)||distance>=32)return 0;
  const gain=1/(1+Math.max(0,distance-1.4)*.19+Math.max(0,distance-12)**2*.015);

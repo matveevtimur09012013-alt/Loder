@@ -3,7 +3,8 @@ import { SnapshotBuffer } from './interpolation.mjs';
 import { createStairwell, visualPosition } from './stairs.js';
 import { applyWorldMaterials, meterUV } from './materials.js';
 import { createActor, animateActor } from './actors.js';
-import { prepareSoundBank, createSoundscape, createSoundDirector, acousticGain } from './soundscape.mjs';
+import { openResourceCache, cachedResource, readAssetRevision } from './resource-cache.mjs';
+import { prepareSoundBank, validSoundBank, createSoundscape, createSoundDirector, acousticGain } from './soundscape.mjs';
 import { createMouseLook } from './mouse-look.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { createShortcutLock } from './shortcut-lock.mjs';
@@ -25,8 +26,10 @@ const flashlight=new THREE.SpotLight(0xe3ebec,80,23,Math.PI/5.5,.82,1.45);flashl
 const indoorLight=new THREE.PointLight(0xc4d5bd,19,13,2);indoorLight.position.set(25,2.7,10);scene.add(indoorLight);
 const skyIndoorHemi=new THREE.Color(0xa0b2b7),skyOutdoorHemi=new THREE.Color(0xa898c4),skyIndoorMoon=new THREE.Color(0xa7b8c1),skyOutdoorMoon=new THREE.Color(0xba9bdb),skyIndoorFog=new THREE.Color(0x151b1c),skyOutdoorFog=new THREE.Color(0x281335),skyBasementFog=new THREE.Color(0x101416);let exteriorTint=0;
 const mats={grass:new THREE.MeshStandardMaterial({color:0x303e34,roughness:1}),ground:new THREE.MeshStandardMaterial({color:0x302d27,roughness:.93}),wall:new THREE.MeshStandardMaterial({color:0x5a5146,roughness:.95}),inner:new THREE.MeshStandardMaterial({color:0x45423a,roughness:.92}),ceiling:new THREE.MeshStandardMaterial({color:0x4c534e,roughness:.96}),plate:new THREE.MeshStandardMaterial({color:0x515952,roughness:.85,metalness:.45}),wood:new THREE.MeshStandardMaterial({color:0x49372a,roughness:.86}),metal:new THREE.MeshStandardMaterial({color:0x444a47,metalness:.65,roughness:.55}),board:new THREE.MeshStandardMaterial({color:0x79583a,roughness:.9}),stone:new THREE.MeshStandardMaterial({color:0x54554d,roughness:.92}),cloth:new THREE.MeshStandardMaterial({color:0x252a27,roughness:.9}),item:new THREE.MeshStandardMaterial({color:0xc4a96e,emissive:0x38230c,roughness:.5}),monster:new THREE.MeshStandardMaterial({color:0x171818,roughness:.6}),red:new THREE.MeshStandardMaterial({color:0xc63024,emissive:0x78120d,emissiveIntensity:2}),goldGlow:new THREE.MeshStandardMaterial({color:0x9b7938,emissive:0xa57925,emissiveIntensity:1.5})};
-await report(50,'Генерация текстур…');
-await applyWorldMaterials(THREE,mats,renderOptions.get('graphics')||'medium',renderer.capabilities.getMaxAnisotropy(),(done,total)=>report(50+done/total*25,'Текстуры и материалы: '+done+' / '+total));
+await report(49,'Проверка кэша ресурсов…');
+const resourceCache=await openResourceCache();
+await report(50,'Подготовка текстур…');
+await applyWorldMaterials(THREE,mats,renderOptions.get('graphics')||'medium',renderer.capabilities.getMaxAnisotropy(),(done,total,name,hit)=>report(50+done/total*25,(hit?'Текстуры из кэша: ':'Генерация текстур: ')+done+' / '+total),resourceCache,readAssetRevision('material'));
 const zoneA=new THREE.Group(),zoneB=new THREE.Group();scene.add(zoneA,zoneB);zoneB.visible=false;const staticMeshes=new Map([[zoneA,[]],[zoneB,[]]]),ITEM_TYPES=['doll','mirror','candle','book'],raycastHits=[],aimCenter=new THREE.Vector2(0,0),boxGeometries=new Map(),cylinderGeometries=new Map(),bushGeometry=new THREE.IcosahedronGeometry(1,1),bushMaterials=[0x263a2e,0x304333,0x374435].map(color=>new THREE.MeshStandardMaterial({color,roughness:1})),cocoonWireMaterial=new THREE.MeshStandardMaterial({color:0x77766c,metalness:.7,roughness:.38});const keyboard=createKeyboard();let nextShadowRefresh=0;let gameState=null,myId=null,myRole='engineer',gameMode='solo',socket=null,locked=false,yaw=0,pitch=0,keys={},leftMouse=false,lastSend=0,aimInfo='';
 const diagnosticsEnabled=renderOptions.get('debug')==='1',benchmarkMode=renderOptions.get('benchmark')==='1',diagnosticPanel=document.querySelector('#diagnostics'),frameSamples=[],syncSamples=[],messageTimes=[],gpuPendingQueries=[],gpuFrameTimes=[];let previousFrame=0,lastDiagnosticUpdate=0,raycastCount=0,lastRaycastCount=0,lastResourceScan=0,benchmarkInitialized=false,gpuTimerExtension=null,lastRaycastAt=0;
 if(diagnosticsEnabled)diagnosticPanel.classList.remove('hidden');
@@ -104,7 +107,9 @@ const itemColors={doll:0xc69865,mirror:0x9ac5cb,candle:0xdfc772,book:0x704848};
 function makePlayer(p){const g=createActor(THREE,mats,false,p.role);dynamic.add(g);return g}
 function makeMonster(){const g=createActor(THREE,mats,true);dynamic.add(g);return g}
 await report(84,'Подготовка звукового оформления…');
-const soundBank=prepareSoundBank();
+const {value:soundBank,hit:soundCacheHit}=await cachedResource(resourceCache,'sound-bank',readAssetRevision('sound'),prepareSoundBank,validSoundBank);
+resourceCache?.close();
+if(soundCacheHit)await report(85,'Звуки восстановлены из кэша');
 const soundButton=document.querySelector('#sound-btn');let soundMuted=false;
 const monsterMesh=makeMonster(),soundscape=createSoundscape(soundBank,state=>{
  soundButton.textContent=({muted:'ЗВУК ВЫКЛ',ready:'ЗВУК ВКЛ',blocked:'ВКЛЮЧИТЬ ЗВУК',unsupported:'ЗВУК НЕДОСТУПЕН'})[state];

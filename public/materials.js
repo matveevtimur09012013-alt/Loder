@@ -1,4 +1,5 @@
-// Original, seamless material maps. Generated once at startup; no external assets.
+// Original, seamless material maps, persisted between visits.
+import {cachedResource,validTextureMaps} from './resource-cache.mjs';
 const SPECS={
  grass:{kind:'earth',seed:12,base:[58,65,49]},
  ground:{kind:'tile',seed:23,base:[116,120,113]},
@@ -101,13 +102,13 @@ function texture(THREE,bytes,size,name,anisotropy,srgb=false){
  if(srgb)tex.colorSpace=THREE.SRGBColorSpace;
  return tex;
 }
-export async function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1,onProgress=()=>{}){
+export async function applyWorldMaterials(THREE,mats,profile='medium',anisotropy=1,onProgress=()=>{},cache=null,revision=null){
  const size=profile==='high'?1024:profile==='low'?256:512,aniso=Math.min(profile==='high'?8:4,anisotropy);
  const entries=Object.entries(SPECS).filter(([name])=>mats[name]);let completed=0;
  for(const [name,spec] of entries){
   const mat=mats[name];if(!mat)continue;
   const detail=profile!=='low'&&!['earth','cloth'].includes(spec.kind);
-  const maps=generateMaterialMaps(name,size,detail);
+  const {value:maps,hit}=await cachedResource(cache,'material:'+name+':'+size+':'+Number(detail),revision,()=>generateMaterialMaps(name,size,detail),value=>validTextureMaps(value,size,detail));
   mat.color.set(0xffffff);mat.map=texture(THREE,maps.color,size,name,aniso,true);
   if(detail){
    const surface=texture(THREE,maps.surface,size,name+'-surface',aniso);
@@ -117,7 +118,7 @@ export async function applyWorldMaterials(THREE,mats,profile='medium',anisotropy
    mat.bumpScale=spec.kind==='tile'?.009:spec.kind==='metal'?.003:spec.kind==='plate'?.008:.006;
   }
   mat.needsUpdate=true;
-  await onProgress(++completed,entries.length,name);
+  await onProgress(++completed,entries.length,name,hit);
  }
 }
 export function meterUV(geometry,ox=0,oy=0,oz=0){
