@@ -102,6 +102,8 @@ function renderingMode(renderer, webgl) {
     const devtoolsPort = await getFreePort();
     const args = ['--no-first-run', '--no-default-browser-check', '--disable-extensions', '--enable-gpu', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${devtoolsPort}`, `--user-data-dir=${profileDir}`];
     if (launchMode === 'headless') args.push('--headless=new', '--enable-gpu');
+    // Explicit software mode is intended only for headless CI smoke checks, never GPU acceptance.
+    if (process.env.BENCH_SOFTWARE === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage');
     args.push('about:blank');
     chrome = spawn(browserPath, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: !isWindows, windowsHide: launchMode === 'headless' });
     const appendOutput = (current, chunk, markTruncated) => {
@@ -138,10 +140,12 @@ function renderingMode(renderer, webgl) {
       socket.addEventListener('error', () => reject(new Error('Could not connect to the Chrome DevTools WebSocket.')), { once: true });
     });
     let nextId = 1;
-    const waiting = new Map();
+    const waiting = new Map(), pageErrors = [];
     socket.addEventListener('message', event => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
+      if (message.method === 'Runtime.exceptionThrown') pageErrors.push(message.params?.exceptionDetails?.exception?.description || message.params?.exceptionDetails?.text || 'JavaScript exception');
+      if (message.method === 'Log.entryAdded' && message.params?.entry?.level === 'error') pageErrors.push(message.params.entry.text);
       if (message.id && waiting.has(message.id)) {
         const handlers = waiting.get(message.id);
         waiting.delete(message.id);
@@ -161,6 +165,7 @@ function renderingMode(renderer, webgl) {
     };
     await send('Page.enable');
     await send('Runtime.enable');
+    await send('Log.enable');
     await send('Performance.enable');
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 1000 });
@@ -181,13 +186,19 @@ function renderingMode(renderer, webgl) {
     if (hasFixedFixture) initial = await evaluate('window.__benchmarkStats()');
     else {
       await evaluate("if(document.querySelector('#join-btn'))document.querySelector('#join-btn').click();true");
-      await waitFor(() => evaluate("Boolean(document.querySelector('#game')&&!document.querySelector('#game').classList.contains('hidden'))"), { timeoutMs: 30000 });
+      await waitFor(async () => {
+        if (pageErrors.length) throw new Error('Game startup errors: '+pageErrors.join('\n'));
+        return evaluate("Boolean(document.querySelector('#game')&&!document.querySelector('#game').classList.contains('hidden'))");
+      }, { timeoutMs: 30000, getDiagnostic: () => ' Game did not join. Browser errors: '+(pageErrors.join(' | ')||'none captured') });
       await delay(1000);
       initial = await evaluate(`window.__benchmarkStats?window.__benchmarkStats():(()=>{const gl=document.querySelector('canvas').getContext('webgl2')||document.querySelector('canvas').getContext('webgl'),ext=gl?.getExtension('WEBGL_debug_renderer_info');return{width:document.querySelector('canvas').width,height:document.querySelector('canvas').height,dpr:devicePixelRatio,calls:null,triangles:null,geometries:null,materials:null,textures:null,lights:null,shadowLights:null,webgl:gl?.getParameter(gl.VERSION)||'unavailable',gpuRenderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unavailable',gpuVendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):'unavailable',gpuTimerQuery:false,jsHeap:performance.memory?.usedJSHeapSize??null,antialias:null,shadowEnabled:null,shadowMapSize:null}})()`);
     }
     if (warmupMs) await delay(warmupMs);
+    if (pageErrors.length) throw new Error('Browser errors: '+pageErrors.join('\n'));
+    if (process.env.BENCH_SCREENSHOT) { const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); fs.writeFileSync(process.env.BENCH_SCREENSHOT, Buffer.from(shot.data, 'base64')); }
     await evaluate(`window.__benchmarkSamples=[];window.__benchmarkLongTasks=[];window.__benchmarkObserver=new PerformanceObserver(list=>window.__benchmarkLongTasks.push(...list.getEntries().map(e=>({start:e.startTime,duration:e.duration}))));window.__benchmarkObserver.observe({entryTypes:['longtask']});window.__benchmarkStart=performance.now();window.__benchmarkEnd=window.__benchmarkStart+${durationMs};window.__benchmarkFrame=now=>{window.__benchmarkSamples.push(now-window.__benchmarkPrevious);window.__benchmarkPrevious=now;if(now<window.__benchmarkEnd)requestAnimationFrame(window.__benchmarkFrame);else window.__benchmarkDone=true};window.__benchmarkPrevious=performance.now();window.__benchmarkDone=false;requestAnimationFrame(window.__benchmarkFrame);true`);
     await waitFor(() => evaluate('window.__benchmarkDone'), { timeoutMs: durationMs + 30000 });
+    if (pageErrors.length) throw new Error('Browser errors during benchmark: '+pageErrors.join('\n'));
     const profileResult = await send('Profiler.stop');
     const measured = await evaluate(`({samples:window.__benchmarkSamples||[],longTasks:window.__benchmarkLongTasks||[],stats:window.__benchmarkStats?window.__benchmarkStats():null,gpuFrameTimes:window.gpuFrameTimes||[],heap:performance.memory?{used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize,limit:performance.memory.jsHeapSizeLimit}:null})`);
     const cpuProfile = profileResult.profile, cpuSamples = new Map();

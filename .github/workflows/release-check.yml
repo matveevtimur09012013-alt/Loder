@@ -31,7 +31,16 @@ jobs:
           BENCH_WARMUP_MS: 1000
           BENCH_DURATION_MS: 3000
           BROWSER_MODE: headless
+          BENCH_SOFTWARE: '1'
+          BENCH_SCREENSHOT: benchmark.png
         run: npm run benchmark
+      - name: Upload visual smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smoke
+          path: benchmark.png
+          if-no-files-found: warn
       - name: Clean up
         if: always()
         run: docker compose down
