@@ -8,6 +8,18 @@ export const GOLDEN_SPIRAL_B=Math.log(GOLDEN_RATIO)/(Math.PI/2);
 // Geodesic distance from the tilted axis to the opposite horizon.
 export const VORTEX_RADIUS=Math.acos(-Math.hypot(VORTEX_AXIS[0],VORTEX_AXIS[2]));
 export const goldenSpiralRadius=(initial,angle)=>initial*Math.exp(GOLDEN_SPIRAL_B*angle);
+// The dark throat is about 18 degrees across; the surrounding cloud wall
+// is about 53 degrees across. All dimensions are angular, not world distances.
+export const FUNNEL_SHAPE=Object.freeze({inner:.145,lip:.225,outer:.47});
+export function funnelProfile(radius,irregularity=0){
+ const r=Math.max(0,radius-clamp(irregularity,-.045,.045));
+ const {inner,lip,outer}=FUNNEL_SHAPE;
+ return {
+  core:1-smooth(inner*.73,inner*1.15,r),
+  wall:smooth(inner*.92,lip,r)*(1-smooth(lip+.055,outer,r)),
+  lip:Math.exp(-(((r-lip)/.039)**2))
+ };
+}
 export const SKY_PROFILES=Object.freeze({low:3,medium:4,high:5});
 export function vortexInfluence(radius){return 1-.82*smooth(.12,VORTEX_RADIUS,radius)}
 export function generateCloudNoise(size=32){
@@ -32,6 +44,7 @@ uniform sampler3D uNoise;
 uniform float uTime;
 uniform vec3 uAxis;
 uniform float uGoldenB;
+uniform vec3 uFunnelShape;
 in vec3 vDirection;
 out vec4 skyFragment;
 float n3(vec3 p){
@@ -83,8 +96,8 @@ void main(){
  float horizon=1.0-smoothstep(.025,.42,elevation);
  vec3 base=mix(vec3(.070,.043,.115),vec3(.15,.105,.19),horizon);
  // Golden logarithmic spiral: r grows by phi every quarter-turn.
- // Use angular distance on the sphere; only modulate the clouds' light,
- // avoiding aggressive texture stretching over the entire sky.
+ // Use angular distance on the sphere for the outer golden spiral.
+ // The throat and inner cloud wall have independent density and light profiles.
  float radius=acos(clamp(dot(d,uAxis),-1.0,1.0));
  vec3 tangent=normalize(cross(vec3(0.0,1.0,0.0),uAxis));
  vec3 bitangent=cross(uAxis,tangent);
@@ -97,7 +110,7 @@ void main(){
  float arm=smoothstep(-.28,.93,wave);
  float companionArm=smoothstep(.12,.97,-wave)*.28;
  float vortex=1.0-.82*smoothstep(.12,2.23,radius);
- float spin=(.20+.35*vortex)*sin(radius*1.4)*smoothstep(.04,.24,radius);
+ float spin=(.20+.35*vortex)*sin(radius*1.4)*smoothstep(.04,.24,radius)+.72*(1.0-smoothstep(.18,.72,radius))*smoothstep(.07,.21,radius);
  vec3 pdir=d*cos(spin)+cross(uAxis,d)*sin(spin)+uAxis*dot(uAxis,d)*(1.0-cos(spin));
  float t=uTime;
  // Broad distant storm banks, and smaller cloud masses travelling independently.
@@ -110,24 +123,54 @@ void main(){
  float farLit=clamp(.48+(farCloud-density(farP+light*.55))*1.7,0.0,1.0);
  float nearLit=clamp(.45+(nearCloud-density(nearP+light*.42))*2.0,0.0,1.0);
  float filaments=n3(nearP*5.7+vec3(12.0,6.0,4.0));
- float eye=smoothstep(.012,.048,radius);
  float visibleSky=smoothstep(-.035,.23,elevation);
  float mass=farCloud*.48+nearCloud*.38+filaments*.14;
- float structure=smoothstep(.18,.72,mass);
- float spiralGlow=(arm+companionArm)*(.35+.65*vortex)*eye*visibleSky;
- vec3 farTint=mix(vec3(.11,.055,.17),vec3(.53,.24,.66),farLit);
- vec3 nearTint=mix(vec3(.075,.037,.13),vec3(.63,.29,.73),nearLit);
- // Stars remain behind the clouds, with soft luminous gaps.
+ // The wide throat has uneven edges; the reference is a cloud-lined tunnel,
+ // not a tiny black dot or a geometrically perfect luminous ring.
+ float inner=uFunnelShape.x,lipRadius=uFunnelShape.y,outer=uFunnelShape.z;
+ float irregularity=(turbulence-.5)*.045+(localNoise-.5)*.022;
+ float r=max(0.0,radius-irregularity);
+ float core=1.0-smoothstep(inner*.73,inner*1.15,r);
+ float wall=smoothstep(inner*.92,lipRadius,r)*(1.0-smoothstep(lipRadius+.055,outer,r));
+ float q=(r-lipRadius)/.039;
+ float lip=exp(-q*q);
+ float focus=1.0-smoothstep(outer,.91,radius);
+ // Quiet outer sky, with a broad golden spiral of illuminated cloud masses.
+ float spiralGlow=(arm+companionArm)*(.35+.65*vortex)*visibleSky*(1.0-core);
+ float outerGain=.64+.36*focus;
+ vec3 farTint=mix(vec3(.065,.037,.12),vec3(.40,.17,.53),farLit);
+ vec3 nearTint=mix(vec3(.055,.026,.105),vec3(.50,.23,.64),nearLit);
  float transmittance=(1.0-farCloud*.89)*(1.0-nearCloud*.92);
  vec3 starLight=stars(d,t)*visibleSky*transmittance;
- vec3 color=mix(base,farTint,farCloud*.90*visibleSky);
- color=mix(color,nearTint,nearCloud*.76*visibleSky);
- color+=starLight;
+ vec3 color=mix(base,farTint,farCloud*.90*visibleSky*outerGain);
+ color=mix(color,nearTint,nearCloud*.76*visibleSky*outerGain);
+ color+=starLight*(1.0-core*.85);
  float edgeLight=pow(farLit,2.0)*farCloud*(1.0-nearCloud)+pow(nearLit,3.0)*nearCloud*.62;
- color+=vec3(.29,.11,.39)*edgeLight*visibleSky;
- color+=mix(vec3(.26,.055,.37),vec3(.54,.22,.58),farLit)*spiralGlow*structure*.78;
- color+=vec3(.11,.04,.15)*spiralGlow*(.35+.65*localNoise);
- color=mix(color,vec3(.035,.021,.065),(1.0-eye)*.92);
+ color+=vec3(.22,.075,.32)*edgeLight*visibleSky*outerGain;
+ color+=vec3(.32,.09,.43)*spiralGlow*smoothstep(.26,.80,mass)*.55;
+ // Continuous, textured wall around the opening. Sampling noise along the
+ // circular arc and across its depth gives turbulent, billowing cloud banks.
+ vec3 azimuth=normalize(tangent*cos(theta)+bitangent*sin(theta));
+ float bend=theta-1.8*log(max(radius,.06)/lipRadius);
+ vec3 swept=tangent*cos(bend)+bitangent*sin(bend);
+ vec3 wallP=swept*7.0+uAxis*(r*24.0)+vec3(8.1,t*.013,4.2);
+ float wallField=fbm(wallP);
+ float wallFine=n3(wallP*2.8+vec3(6.0,1.0,13.0));
+ float wallShade=clamp(.36+(wallField-fbm(wallP+normalize(azimuth*.4+uAxis)*.48))*2.5,0.0,1.0);
+ float billows=smoothstep(.22,.75,wallField*.82+wallFine*.18);
+ float wallDensity=wall*(.64+.36*billows)*visibleSky;
+ vec3 wallColor=mix(vec3(.105,.038,.20),vec3(.52,.19,.72),wallShade);
+ // Deeper layers inside the throat receive less light than the exposed lip.
+ float depthShade=mix(.40,1.0,smoothstep(inner*.8,lipRadius+.07,r));
+ wallColor*=depthShade;
+ color=mix(color,wallColor,wallDensity*.94);
+ float illuminatedLip=lip*(.46+.54*billows)*visibleSky;
+ float scallops=smoothstep(.26,.72,wallField+wallFine*.12);
+ color+=vec3(.55,.23,.71)*illuminatedLip*(.60+.40*scallops);
+ color+=vec3(.27,.10,.40)*wall*pow(wallShade,2.0)*billows*visibleSky;
+ // Broad occluded interior with a soft falloff into violet-black depth.
+ vec3 abyss=mix(vec3(.009,.005,.018),vec3(.045,.016,.076),smoothstep(0.0,inner,r));
+ color=mix(color,abyss,core*.98);
  color=mix(color,vec3(.12,.08,.17),horizon*.38);
  // Soft highlight shoulder preserves texture in luminous regions.
  color=color/(1.0+max(vec3(0.0),color-vec3(.68))*.7);
@@ -142,7 +185,7 @@ export function createOtherworldSky(THREE,profile='medium'){
  noise.unpackAlignment=1;noise.needsUpdate=true;noise.name='cloud-noise-volume';
  const material=new THREE.ShaderMaterial({
   glslVersion:THREE.GLSL3,defines:{CLOUD_OCTAVES:SKY_PROFILES[profile]||SKY_PROFILES.medium},
-  uniforms:{uNoise:{value:noise},uTime:{value:0},uAxis:{value:new THREE.Vector3(...VORTEX_AXIS)},uGoldenB:{value:GOLDEN_SPIRAL_B}},
+  uniforms:{uNoise:{value:noise},uTime:{value:0},uAxis:{value:new THREE.Vector3(...VORTEX_AXIS)},uGoldenB:{value:GOLDEN_SPIRAL_B},uFunnelShape:{value:new THREE.Vector3(FUNNEL_SHAPE.inner,FUNNEL_SHAPE.lip,FUNNEL_SHAPE.outer)}},
   vertexShader:SKY_VERTEX,fragmentShader:SKY_FRAGMENT,
   side:THREE.BackSide,depthWrite:false,depthTest:true,fog:false,toneMapped:false
  });
