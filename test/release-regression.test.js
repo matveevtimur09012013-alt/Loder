@@ -108,3 +108,10 @@ test('holding sprint while stationary does not create footstep reactions',()=>{
  const [p,b]=g.players,m=g.monster;p.x=12;p.z=12;b.x=30;b.z=20;m.x=12;m.z=8;m.yaw=0;
  tick(g,.05);assert.equal(m.reactionId,0);
 });
+
+test('heard running noise triggers a reaction even if monster already sees a player',()=>{
+ const g=createGame('SOUND3','coop');applyInput(g,'a','engineer',{});applyInput(g,'b','scout',{});
+ const [p,b]=g.players,m=g.monster;p.x=12;p.z=12;b.x=30;b.z=20;m.x=12;m.z=9.5;m.yaw=Math.PI;p.invulnerable=100;b.invulnerable=100;m.state='HUNT';
+ applyInput(g,'a','engineer',{run:true,up:true,yaw:Math.PI/2});tick(g,.05);
+ assert.equal(publicState(g,2).monster.reactionId,1);
+});

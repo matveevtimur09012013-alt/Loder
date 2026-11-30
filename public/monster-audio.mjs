@@ -22,32 +22,55 @@ export function createReactionTracker(){
  let last=null;
  return id=>{if(!Number.isSafeInteger(id)||id<0)return false;const fresh=last!==null&&id>last;last=id;return fresh};
 }
-export function createMonsterAudio(){
- const Context=globalThis.AudioContext||globalThis.webkitAudioContext;
- let ctx=null,buffer=null,source=null,panner=null,volume=null,muted=false;
- async function unlock(){
-  if(!Context)return false;
+// Use stereo positioning with explicit distance gain instead of relying on HRTF.
+export function createMonsterAudio(Context=globalThis.AudioContext||globalThis.webkitAudioContext,report=()=>{}){
+ let ctx=null,buffer=null,source=null,volume=null,pan=null,muted=false,opening=null;
+ let spatialGain=1,spatialPan=0;
+ const ready=()=>ctx?.state==='running'&&!!buffer&&!!volume;
+ const status=()=>report(muted?'muted':ready()?'ready':Context?'blocked':'unsupported');
+ function stop(){if(source){const previous=source;source=null;try{previous.stop()}catch{}try{previous.disconnect()}catch{}}}
+ function applySpatial(){
+  if(!volume)return;
+  volume.gain.value=muted?0:spatialGain;
+  if(pan)pan.pan.value=spatialPan;
+ }
+ function unlock(){
+  if(muted||!Context){status();return Promise.resolve(false)}
+  if(ready()){status();return Promise.resolve(true)}
+  if(opening)return opening;
+  // Call resume synchronously from the input gesture, before waiting on anything.
   try{
-   if(!ctx){
+   if(!ctx||ctx.state==='closed'||!buffer||!volume){
+    if(ctx&&ctx.state!=='closed')void ctx.close().catch(()=>{});
     ctx=new Context();const samples=reactionSamples(ctx.sampleRate);
     buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.copyToChannel(samples,0);
-    panner=ctx.createPanner();panner.panningModel='HRTF';panner.distanceModel='inverse';panner.refDistance=2.4;panner.maxDistance=30;panner.rolloffFactor=1.15;
-    volume=ctx.createGain();volume.gain.value=muted?0:.7;panner.connect(volume).connect(ctx.destination);
+    volume=ctx.createGain();pan=null;
+    if(typeof ctx.createStereoPanner==='function'){
+     try{pan=ctx.createStereoPanner();volume.connect(pan);pan.connect(ctx.destination)}
+     catch{volume.disconnect();pan=null;volume.connect(ctx.destination)}
+    }else volume.connect(ctx.destination);
+    ctx.onstatechange=status;applySpatial();
    }
-   if(ctx.state==='suspended')await ctx.resume();
-   return ctx.state==='running';
-  }catch{return false}
+   const resumed=ctx.state==='running'?Promise.resolve():ctx.resume();
+   opening=Promise.resolve(resumed).then(()=>{status();return ready()},error=>{console.warn('[audio] resume failed',error);status();return false}).finally(()=>{opening=null});
+   return opening;
+  }catch(error){console.warn('[audio] initialization failed',error);buffer=null;volume=null;status();return Promise.resolve(false)}
  }
- function stop(){if(source){try{source.stop()}catch{}source=null}}
  function position(x,y,z,otherFloor=false){
-  if(!ctx||!panner)return;
-  panner.positionX.value=x;panner.positionY.value=y;panner.positionZ.value=z;
-  volume.gain.value=muted?0:otherFloor?.12:.7;
+  if(![x,y,z].every(Number.isFinite))return;
+  const distance=Math.hypot(x,y,z);
+  spatialGain=(otherFloor?.32:1)*Math.max(.12,1/(1+Math.max(0,distance-2)*.13));
+  spatialPan=Math.max(-.88,Math.min(.88,x/Math.max(2,Math.hypot(x,z))));
+  applySpatial();
  }
- function play(){
-  if(muted||ctx?.state!=='running'||!buffer)return;
-  stop();const next=ctx.createBufferSource();next.buffer=buffer;next.connect(panner);source=next;
-  next.onended=()=>{if(source===next)source=null;next.disconnect()};next.start();
+ function play(centered=false){
+  if(muted||!ready())return false;
+  stop();
+  try{
+   const next=ctx.createBufferSource();next.buffer=buffer;next.connect(volume);source=next;
+   if(centered){volume.gain.value=.85;if(pan)pan.pan.value=0}else applySpatial();
+   next.onended=()=>{if(source===next)source=null;next.disconnect()};next.start();return true;
+  }catch(error){console.warn('[audio] playback failed',error);stop();return false}
  }
- return {unlock,play,position,stop,setMuted(value){muted=!!value;if(muted)stop();if(volume)volume.gain.value=muted?0:.7},get active(){return !!source}};
+ return {unlock,play,position,stop,setMuted(value){muted=!!value;if(muted)stop();applySpatial();status()},get ready(){return !!ready()},get active(){return !!source}};
 }
