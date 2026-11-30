@@ -16,38 +16,50 @@ function fbm(x,y,seed){
  for(let i=0;i<5;i++){sum+=noise(x,y,seed+i*19)*weight;const a=x*1.71-y*1.13;y=x*1.13+y*1.71;x=a;weight*=.48}
  return sum;
 }
-// The spiral is tilted toward the northeast and can be seen without looking straight up.
-const axis=[.36,.79,-.4962862078],len=Math.hypot(...axis);
-for(let i=0;i<3;i++)axis[i]/=len;
+// A localized, distant storm: the vortex occupies only a small solid angle.
+export const VORTEX_AXIS=Object.freeze([.36,.79,-.4962862078].map(v=>v/Math.hypot(.36,.79,-.4962862078)));
+const axis=VORTEX_AXIS;
 const tangent=[-axis[2],0,axis[0]],tl=Math.hypot(...tangent);
 for(let i=0;i<3;i++)tangent[i]/=tl;
 const bitangent=[axis[1]*tangent[2],axis[2]*tangent[0]-axis[0]*tangent[2],-axis[1]*tangent[0]];
+export function vortexInfluence(radius){return 1-smooth(.12,.31,radius)}
 export function skyColor(x,y,z){
- const dot=x*axis[0]+y*axis[1]+z*axis[2];
- const radius=Math.acos(clamp(dot,-1,1));
- const tx=x*tangent[0]+z*tangent[2],ty=x*bitangent[0]+y*bitangent[1]+z*bitangent[2];
- const angle=Math.atan2(ty,tx);
- // Wind distorted cloud bands, spiraling inward around a dark central opening.
- const twist=angle-3.45*Math.log(radius+.13);
- const px=Math.cos(twist)*radius,py=Math.sin(twist)*radius;
- const warpX=(fbm(px*3+17,py*3-11,31)-.5)*.31;
- const warpY=(fbm(px*3-13,py*3+7,77)-.5)*.31;
- const u=(px+warpX)*5.2,v=(py+warpY)*5.2;
- const cloud=fbm(u,v,93);
- const fine=fbm(u*2.15+4,v*2.15-7,151);
- const filament=smooth(.36,.71,cloud*.68+fine*.32);
- const spiral=.5+.5*Math.cos(twist*3+radius*8+cloud*4.3);
- const bands=smooth(.25,.94,spiral)*smooth(.09,.30,radius)*(1-smooth(1.1,1.95,radius));
- const rim=Math.exp(-((radius-.22)*(radius-.22))/.011);
- const eye=smooth(.055,.23,radius);
- const above=smooth(-.12,.28,y);
- const glow=clamp((filament*.69+bands*.33+rim*.23)*eye);
- const lightning=smooth(.62,.91,filament*.76+bands*.24)*(.6+.4*fine);
- const star=hash(Math.floor(x*2200),Math.floor(y*2200),Math.floor(z*2200))>.9995?1:0;
- const haze=1-smooth(.02,.55,y);
- const r=mix(19,12,above)+above*(glow*119+lightning*83)+haze*11+star*24*eye*above;
- const g=mix(10,5,above)+above*(glow*25+lightning*49)+haze*3+star*21*eye*above;
- const b=mix(30,24,above)+above*(glow*151+lightning*75)+haze*14+star*30*eye*above;
+ const dot=x*axis[0]+y*axis[1]+z*axis[2],radius=Math.acos(clamp(dot,-1,1));
+ const influence=vortexInfluence(radius);
+ // Warp the cloud coordinates locally, never stretch the entire sky into spiral bands.
+ let sx=x,sy=y,sz=z;
+ if(influence>0){
+  const tx=x*tangent[0]+z*tangent[2],ty=x*bitangent[0]+y*bitangent[1]+z*bitangent[2];
+  const angle=Math.atan2(ty,tx)+2.8*influence;
+  const rr=Math.sin(radius),c=Math.cos(radius);
+  sx=axis[0]*c+rr*(tangent[0]*Math.cos(angle)+bitangent[0]*Math.sin(angle));
+  sy=axis[1]*c+rr*bitangent[1]*Math.sin(angle);
+  sz=axis[2]*c+rr*(tangent[2]*Math.cos(angle)+bitangent[2]*Math.sin(angle));
+ }
+ // Layered, irregular cloud masses, with small-scale turbulent edges.
+ const px=sx*8.4+sy*2.2,py=sz*8.4-sy*1.7;
+ const wx=(fbm(px*.53+17,py*.53-11,31)-.5)*2.4;
+ const wy=(fbm(px*.53-13,py*.53+7,77)-.5)*2.4;
+ const u=px+wx,v=py+wy;
+ const broad=fbm(u*.56,v*.56,93);
+ const detail=fbm(u*1.55+4,v*1.55-7,151);
+ const wisps=fbm(u*3.7-9,v*3.7+5,221);
+ const density=broad*.58+detail*.32+wisps*.10;
+ const cloud=smooth(.30,.68,density);
+ const edge=smooth(.48,.73,density)*(1-smooth(.72,.91,density));
+ const fine=smooth(.48,.80,detail*.55+wisps*.45);
+ const localRing=Math.exp(-((radius-.085)*(radius-.085))/.0017)*influence;
+ const eye=smooth(.018,.066,radius);
+ const above=smooth(-.06,.31,y);
+ const horizon=1-smooth(.015,.43,y);
+ // Dark thunderclouds with luminous purple edges and occasional lavender highlights.
+ const glow=cloud*.50+edge*.38+fine*cloud*.16;
+ const flash=smooth(.65,.88,density+.09*fine)*.65;
+ const coreMask=mix(1,eye,influence);
+ const ring=localRing*(.27+.73*detail)*eye;
+ const r=13+horizon*12+above*((glow*116+flash*95)*coreMask+ring*122);
+ const g=7+horizon*4+above*((glow*24+flash*61)*coreMask+ring*35);
+ const b=23+horizon*15+above*((glow*141+flash*90)*coreMask+ring*143);
  return [clamp(r,0,255),clamp(g,0,255),clamp(b,0,255)];
 }
 export function generateSkyPanorama(width,height){
@@ -68,7 +80,7 @@ export function generateSkyPanorama(width,height){
  return out;
 }
 export function createOtherworldSky(THREE,profile='medium'){
- const width=profile==='high'?2048:profile==='low'?512:1024,height=width/2;
+ const width=profile==='low'?1024:2048,height=width/2;
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d'),image=ctx.createImageData(width,height);
  image.data.set(generateSkyPanorama(width,height));ctx.putImageData(image,0,0);
