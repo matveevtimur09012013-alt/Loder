@@ -6,7 +6,7 @@
 - WP-02 — Smooth Rendering: `83328b52af2463eb46715bfa243a5fc1856a4712`.
 - WP-03 — Collision & Navigation: `dcf1a197be66462a5b3d56914ba87460789b656c`.
 - WP-04 — Staircase Transition: `5a05344`, `f0d4186169ac3f55474c70e226a40e54ba348ea5`.
-- Integration HEAD: `ae6afe2` (WP-04 integration commit; additional report commit follows).
+- Integration merge commits: WP-02 `e5525c2`, WP-03 `87dabde`, WP-04 `ae6afe2`; integration/report commits follow.
 - WP-01 is already merged into `master`; it was not merged a second time. Integration branch was created from `origin/master` without modifying `master` or removing source branches.
 - Local stash `stash@{0}` was left untouched.
 
@@ -15,7 +15,7 @@
 1. WP-01 baseline: already present in `master` (`3b17dba`).
 2. WP-02: merge commit `e5525c2`. `public/client.js` conflicted because WP-02 branched before the WP-01 merge. Kept the WP-01 renderer, cached geometries, instanced bushes, diagnostics, benchmark harness and shadow-refresh loop, then integrated WP-02 interpolation/snapshot buffers and smooth camera/entity rendering. Preserved the `benchmark` script and combined test commands.
 3. WP-03: merge commit `87dabde`. `package.json` test command conflicted. Combined game, interaction, interpolation, navigation and stair tests without removing assertions; retained the WP-01 benchmark script.
-4. WP-04: merge commit `ae6afe2`; WP-04 included WP-03 in its ancestry. Resolved `public/client.js` while retaining WP-01 optimizations and WP-02 interpolation, and bringing in WP-04 stair geometry, basement offsets, visual positioning and split ground-floor geometry. The first combined run caught missing floor-cutout geometry (40/41); this was restored from WP-04 and the rerun passed. No source assertions were weakened or removed.
+4. WP-04: merge commit `ae6afe2`; WP-04 included WP-03 in its ancestry. Resolved `public/client.js` while retaining WP-01 optimizations and WP-02 interpolation, and bringing in WP-04 stair geometry, basement offsets, visual positioning and split ground-floor geometry. The first combined run caught missing floor-cutout geometry (40/41); this was restored from WP-04 and the rerun passed. A subsequent diff review found the WP-04 world-function import had replaced WP-01's instanced bushes with individual meshes; restored the original `InstancedMesh` implementation from the WP-02 integration parent in a separate integration fix. Tests and Docker build were rerun after this repair. No source assertions were weakened or removed.
 
 ## Verification results
 
@@ -25,6 +25,7 @@
 | After WP-02 merge | Pass, 24/24 tests |
 | After WP-03 merge | Pass, 34/34 tests |
 | After WP-04 merge | Pass, 41/41 tests |
+| After restoring WP-01 instanced bushes | Pass, 41/41 tests |
 | JavaScript syntax checks | Pass for server, game, navigation, stairs, client and interpolation modules |
 | `docker compose config -q` | Pass |
 | Docker image build | Pass: `loder:int-01` |
@@ -61,4 +62,4 @@ Integration is not declared fully accepted until browser Solo/Coop/floor-transit
 
 ## Pull Request
 
-Pending publication and GitHub authentication check. Draft PR target: `master`; source: `integration/WP-01-04`.
+Integration branch was pushed: `https://github.com/matveevtimur09012013-alt/Loder/tree/integration/WP-01-04`. Draft PR creation remains pending; the GitHub CLI is unavailable and anonymous API access cannot create a PR. Create Draft PR from `integration/WP-01-04` into `master` after refreshing this report with the PR URL.
