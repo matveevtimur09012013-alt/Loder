@@ -25,3 +25,36 @@
 .loading-panel[data-state=ready] #loading-progress::-moz-progress-bar{background:#6c9874}
 .loading-panel[data-state=error] .loading-heading{color:#e09285}
 #loading-retry{margin-top:10px;padding:9px 12px;background:#302023;border:1px solid #9a5c61;color:#e8d6d3;font:10px monospace;cursor:pointer}
+
+/* Mobile FPS layout */
+#touch-controls{display:none}
+.touch-mode .join-screen{min-height:100svh;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
+.touch-mode .join-card{width:min(460px,100%);padding:24px}
+.touch-mode .join-row input{font-size:16px}
+.touch-mode .join-row button,.touch-mode .mode{min-height:46px}
+.touch-mode .protected-play,.touch-mode #shortcut-lock-btn,.touch-mode #shortcut-lock-status{display:none!important}
+.touch-mode .game{position:fixed;inset:0;height:100vh;height:100dvh;min-height:0;overflow:hidden;overscroll-behavior:none}
+.touch-mode .viewport,.touch-mode #world,.touch-mode #touch-controls{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch-mode .topbar{height:auto;min-height:48px;padding:calc(env(safe-area-inset-top) + 5px) max(8px,env(safe-area-inset-right)) 5px max(8px,env(safe-area-inset-left));gap:6px;flex-wrap:wrap;align-content:center;z-index:6}
+.touch-mode .brand{font-size:10px;gap:4px}.touch-mode .brand small,.touch-mode .map-label,.touch-mode .online,.touch-mode .role-desc,.touch-mode .controls{display:none}
+.touch-mode .room-chip{display:block;font-size:9px;letter-spacing:0}.touch-mode .room-chip b{margin-left:2px}
+.touch-mode .graphics-control{margin-left:auto;font-size:0}.touch-mode .graphics-control select{min-height:36px;font-size:12px;padding:5px 4px}
+.touch-mode .leave-btn{min-height:38px;min-width:44px;padding:6px;font-size:10px}
+.touch-mode .hud{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 52px);bottom:auto;width:auto;max-width:430px;transform:none;display:grid;grid-template-columns:minmax(86px,.65fr) minmax(130px,1fr);gap:4px;pointer-events:none}
+.touch-mode .role-card,.touch-mode .ritual-card,.touch-mode .alertbar{backdrop-filter:none;padding:5px 7px;min-height:0}
+.touch-mode .role-card{grid-template-columns:22px 1fr;gap:4px}.touch-mode .role-icon{width:22px;height:22px;font-size:12px}.touch-mode .role-card small{display:none}.touch-mode .role-card strong{font-size:9px}.touch-mode .ritual-head{font-size:8px;letter-spacing:0}.touch-mode .meter{margin:4px 0}.touch-mode .slots{gap:4px}.touch-mode .slot{width:15px;height:15px}
+.touch-mode .alertbar{grid-row:auto;grid-column:1/-1;height:auto;min-height:22px;gap:4px;font-size:8px;flex-wrap:wrap}
+.touch-mode .feed{top:calc(env(safe-area-inset-top) + 128px);bottom:auto;left:max(8px,env(safe-area-inset-left));font-size:9px;max-width:min(400px,85%);padding:5px 8px;pointer-events:none}
+.touch-mode .interaction{bottom:calc(env(safe-area-inset-bottom) + 154px);width:min(360px,80%);text-align:center;font-size:11px;pointer-events:none}
+.touch-mode .rescue-progress{bottom:calc(env(safe-area-inset-bottom) + 190px);padding:6px 8px;pointer-events:none}
+.touch-mode #touch-controls{display:block;position:absolute;inset:0;z-index:5;pointer-events:none}
+.touch-mode #touch-controls.inactive{display:none}
+.touch-mode #touch-stick{position:absolute;left:calc(env(safe-area-inset-left) + 18px);bottom:calc(env(safe-area-inset-bottom) + 20px);width:clamp(92px,26vmin,138px);aspect-ratio:1;border-radius:50%;border:1px solid #e7e8df66;background:#10131366;pointer-events:auto;touch-action:none}
+.touch-mode #touch-knob{position:absolute;left:50%;top:50%;width:43%;aspect-ratio:1;border-radius:50%;border:1px solid #e7e8df88;background:#a0aaa54d;transform:translate(-50%,-50%);pointer-events:none}
+.touch-mode .touch-actions{position:absolute;right:calc(env(safe-area-inset-right) + 12px);bottom:calc(env(safe-area-inset-bottom) + 16px);display:grid;grid-template-columns:repeat(2,minmax(56px,76px));gap:7px;pointer-events:none}
+.touch-mode .touch-actions button{min-height:44px;padding:4px;border:1px solid #e7e8df66;border-radius:12px;background:#141817b0;color:#eee8da;font:700 10px system-ui;pointer-events:auto;touch-action:none}
+.touch-mode .touch-actions .touch-interact{grid-column:1/-1;min-height:49px;background:#4b3423bf;border-color:#d3b978;font-size:11px}
+.touch-mode .touch-actions button.pressed{background:#a9443ecc;border-color:#e3bca7}
+.touch-mode .result-card{padding:18px}
+@media (orientation:portrait) and (max-width:560px){.touch-mode .topbar{min-height:52px}.touch-mode .hud{top:calc(env(safe-area-inset-top) + 56px);max-width:none}.touch-mode .feed{top:calc(env(safe-area-inset-top) + 135px)}}
+@media (orientation:landscape) and (max-height:460px){.touch-mode .join-card{padding:16px 22px}.touch-mode .join-card h1{font-size:35px;margin:8px 0}.touch-mode .join-card p{margin:0 0 12px;font-size:12px}.touch-mode .mode-select{margin:0 0 10px}.touch-mode .loading-panel{margin-top:5px}.touch-mode .hud{max-width:320px}.touch-mode .feed{top:calc(env(safe-area-inset-top) + 120px);max-width:45%}.touch-mode .interaction{bottom:calc(env(safe-area-inset-bottom) + 32px);width:40%}.touch-mode .rescue-progress{bottom:calc(env(safe-area-inset-bottom) + 70px);width:38%}.touch-mode .touch-actions{grid-template-columns:repeat(2,64px);gap:5px}.touch-mode .touch-actions button{min-height:44px}}
